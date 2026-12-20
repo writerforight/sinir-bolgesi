@@ -62,3 +62,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfd8e3;font-family:sy
 #map canvas{width:min(84vh,84vw);height:min(84vh,84vw);border-radius:6px;box-shadow:0 10px 40px #000a;border:6px solid #e9e3d3}
 #map .legend{position:absolute;bottom:3vh;color:#eef;font-size:12px;letter-spacing:.1em}
 #map .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);margin:0 4px 0 12px}
+/* pause (claude) */
+#pause{position:fixed;inset:0;display:none;place-items:center;background:#0b121cb3;color:#eef;z-index:6}
+#pause.open{display:grid}
+#pause .card{background:#1b2330ee;padding:26px 34px;border-radius:10px;min-width:340px;box-shadow:0 10px 40px #0009}
+#pause h2{letter-spacing:.3em;margin:0 0 18px;font-size:20px}
+#pause label{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:10px 0;font-size:14px}
+#pause select,#pause input{accent-color:#ffb454}
+#pause .row{display:flex;gap:10px;margin-top:18px}
+#pause button{font-size:15px;padding:9px 20px;border:0;border-radius:6px;background:#e8eef6;cursor:pointer}
+#pause button.secondary{background:transparent;color:#eef;border:1px solid #eef6}
+#pause .keys{opacity:.6;font-size:12px;max-width:340px;line-height:1.5}

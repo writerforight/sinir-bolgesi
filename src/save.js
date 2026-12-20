@@ -45,8 +45,7 @@ function restore(game, d) {
   if (d.vehicle) {
     b.position.fromArray(d.vehicle.p);
     b.quaternion.fromArray(d.vehicle.q);
-    b.position.y = Math.max(b.position.y, game.world.heightAt(b.position.x, b.position.z) + 1.2);
-    v.velocity.set(0, 0, 0); v.angVel.set(0, 0, 0);
+    v.reset();                                   // upright, on the ground, keeping the heading
   }
   if (typeof d.t === 'number') game.time = d.t;
   const s = game.survival;

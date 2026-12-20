@@ -95,7 +95,7 @@ export function init(game) {
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('mousemove', e => {
     if (!p.onFoot || document.pointerLockElement !== canvas) return;
-    const sens = p.scoped ? 0.0005 : p.aiming ? 0.0012 : 0.0025;
+    const sens = (p.scoped ? 0.0005 : p.aiming ? 0.0012 : 0.0025) * (game.settings?.sens || 1);
     p.yaw -= e.movementX * sens;
     p.pitch = THREE.MathUtils.clamp(p.pitch + e.movementY * sens, -0.9, 1.1);
   });
