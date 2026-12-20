@@ -59,6 +59,15 @@ export function init(game) {
   scene.add(flashMesh);
   p.flash = { light: flash, mesh: flashMesh, t: 0 };
 
+  // head torch for the night: a spot light on the beanie, aimed where the camera looks
+  const torch = new THREE.SpotLight('#dfe9ff', 0, 28, 0.45, 0.5, 1.3);
+  torch.position.set(0, 1.85, -0.1);
+  model.add(torch);
+  const torchTarget = new THREE.Object3D();
+  scene.add(torchTarget);
+  torch.target = torchTarget;
+  p.torch = torch; p.torchTarget = torchTarget;
+
   // tracer line
   const tracerGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
   const tracer = new THREE.Line(tracerGeo, new THREE.LineBasicMaterial({ color: '#fff3c4', transparent: true, opacity: 0 }));
@@ -217,6 +226,15 @@ export function update(game, dt) {
   p.ui.ammoEl.style.display = p.onFoot ? 'block' : 'none';
   p.ui.ammoEl.innerHTML = `TÜFEK <b>${p.ammo}</b> / ${p.reserve}${p.reloading > 0 ? ' · dolduruluyor…' : ''}` +
     (p.onFoot && document.pointerLockElement !== game.renderer.domElement ? '<br><small>bakmak için tıkla</small>' : '');
+
+  // head torch on at dusk/night while on foot
+  const day = game.weather?.daylight ?? 1;
+  p.torch.intensity = p.onFoot && day < 0.45 ? 30 * (1 - day) : 0;
+  if (p.torch.intensity > 0) {
+    const cam = game.camera;
+    cam.getWorldDirection(_v);
+    p.torchTarget.position.copy(cam.position).addScaledVector(_v, 20);
+  }
 
   if (!p.onFoot || p.downed > 0) return;
 

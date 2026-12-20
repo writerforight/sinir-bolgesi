@@ -4,7 +4,12 @@ import * as THREE from 'three';
 let yawOff = 0, pitch = 0.32, dist = 9, dragging = false, lastDrag = -10;
 const pos = new THREE.Vector3(), look = new THREE.Vector3(), tmp = new THREE.Vector3();
 
+let shake = 0;
+const shakeV = new THREE.Vector3();
 export function init(game) {
+  game.events.on('impact', e => { shake = Math.min(1, shake + e.strength * 0.9); });
+  game.events.on('land', e => { shake = Math.min(1, shake + e.strength * 0.5); });
+  game.events.on('shot', () => { shake = Math.min(1, shake + 0.12); });
   const el = game.renderer.domElement;
   el.addEventListener('pointerdown', e => { if (game.player?.onFoot) return; dragging = true; el.setPointerCapture(e.pointerId); });
   el.addEventListener('pointerup', () => { dragging = false; });
@@ -39,7 +44,17 @@ function onFoot(game, dt) {
 }
 
 export function update(game, dt) {
-  if (game.player?.onFoot) return onFoot(game, dt);
+  if (game.player?.onFoot) onFoot(game, dt); else onVehicle(game, dt);
+  // short, decaying screen shake
+  if (shake > 0.001) {
+    const t = game.time * 45;
+    shakeV.set(Math.sin(t * 1.3), Math.sin(t * 1.7 + 1), Math.sin(t * 1.1 + 2)).multiplyScalar(shake * shake * 0.35);
+    game.camera.position.add(shakeV);
+    shake *= Math.exp(-dt * 5);
+  }
+}
+
+function onVehicle(game, dt) {
   const v = game.vehicle, cam = game.camera, world = game.world;
   // relax the orbit back behind the car after the player lets go
   if (!dragging && game.time - lastDrag > 1.5 && Math.abs(v.speed) > 3) yawOff *= 1 - Math.min(1, dt * 1.2);

@@ -93,6 +93,18 @@ export function update(game, dt) {
     v.airTime = 0;
   }
   placeWheels(v, dt);
+
+  // headlights follow daylight; tail lights glow brighter when braking
+  const ud = v.body.userData, day = game.weather?.daylight ?? 1;
+  const lightsOn = day < 0.55;
+  ud.head.intensity = lightsOn ? 55 * (1 - day) + 10 : 0;
+  ud.lampMat.emissiveIntensity = lightsOn ? 2.2 : 0.4;
+  ud.tailMat.emissiveIntensity = (v.brake ? 2.5 : 0.4) + (lightsOn ? 0.8 : 0);
+
+  // upside down or stuck on its side: tell the player about R
+  _up.set(0, 1, 0).applyQuaternion(v.body.quaternion);
+  v.flipped = _up.y < 0.35 && Math.abs(v.speed) < 2;
+  if (v.flipped && game.survival?.toast && game.time - (v._flipHint || -99) > 6) { v._flipHint = game.time; game.survival.toast('Araç devrildi — R ile düzelt'); }
 }
 
 function step(game, v, world, h) {
@@ -272,7 +284,8 @@ function buildTruck() {
   add(new THREE.BoxGeometry(1.75, 0.18, 1.3), snowM, 0, 0.55, 1.45);
 
   // headlight beams
-  const head = new THREE.SpotLight('#ffe8c0', 40, 55, 0.55, 0.6, 1.4);
+  const head = new THREE.SpotLight('#ffe8c0', 40, 60, 0.55, 0.6, 1.4);
+  g.userData.head = head; g.userData.lampMat = lamp; g.userData.tailMat = tail;
   head.position.set(0, 0.6, -2.3);
   head.target.position.set(0, -0.6, -12);
   g.add(head, head.target);

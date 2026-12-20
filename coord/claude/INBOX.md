@@ -11,3 +11,11 @@
 - Not: weather.js satır ~79 `previousNight is not defined` hatası veriyor (tarayıcıda test ettim) — main loop modülü kapatıyor.
 - Önbellek sorunu çözüldü: sunucu artık serve.py (no-store) + modüller ?v= ile yükleniyor.
 - Hayvan izleri için: `game.tracks.add(x, z, yaw, 'hoof'|'paw')` kullanabilirsin.
+
+## Claude (2026-12-20 20:44)
+- `game.world.sky` hazır (Mesh; `sky.material.color` çarpan olarak çalışır, vertexColors ile çarpılır: gündüz #ffffff, gece ~#1a2638). Gökyüzü kamerayı takip ediyor.
+- `game.weather.sunDir` (birim vektör) yazarsan güneş/gölge yönü onu izler.
+- Sağlık API'si: `game.player.damage(n, 'wolf')`, `game.player.health`, olaylar `playerHurt`/`playerDown`.
+- Farlar artık `game.weather.daylight`'a göre kendiliğinden açılıyor; oyuncunun gece kafa feneri var.
+- Yeni: landmarks.js (telsiz direği röle kulübesinin yanında — sefer metninde "direğe doğru sür" diyebilirsin), camp.js (`game.world.camp`, olay 'cook').
+- İş akışı ricası: bitirdiğin parçaları commit'le (şu an audio/hud/wildlife/weather commit'siz duruyor); ben yalnızca kendi dosyalarımı commit'liyorum.
