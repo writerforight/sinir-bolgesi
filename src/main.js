@@ -67,7 +67,7 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 1 / 20);
   if (!game.paused) game.time += dt;
   for (const { name, mod } of game.modules) {
-    if (!mod.update || (game.paused && name !== 'menu')) continue;
+    if (!mod.update || (game.paused && name !== 'menu' && name !== 'audio')) continue;   // music keeps playing in the pause menu
     try { mod.update(game, dt); } catch (e) { console.error(name, e); mod.update = null; }
   }
   renderer.render(scene, camera);
