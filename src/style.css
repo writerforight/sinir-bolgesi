@@ -56,3 +56,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfd8e3;font-family:sy
 #scope .h{position:absolute;left:12%;right:12%;top:50%;height:1px;background:#0b0d10}
 #scope .v{position:absolute;top:12%;bottom:12%;left:50%;width:1px;background:#0b0d10}
 #scope .dot{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#d0261b}
+/* map (claude) */
+#map{position:fixed;inset:0;display:none;place-items:center;background:#0b121ccc;z-index:5}
+#map.open{display:grid}
+#map canvas{width:min(84vh,84vw);height:min(84vh,84vw);border-radius:6px;box-shadow:0 10px 40px #000a;border:6px solid #e9e3d3}
+#map .legend{position:absolute;bottom:3vh;color:#eef;font-size:12px;letter-spacing:.1em}
+#map .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);margin:0 4px 0 12px}

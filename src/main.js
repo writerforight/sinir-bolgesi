@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // Modules load in this order. Each exports init(game) and optionally update(game, dt).
 // A module that fails to load is skipped, so one broken file does not stop the game.
-const MODULES = ['world', 'landmarks', 'weather', 'vehicle', 'player', 'tracks', 'survival', 'camera', 'hud', 'compass', 'camp', 'wildlife', 'particles', 'drift', 'save', 'audio'];
+const MODULES = ['world', 'landmarks', 'weather', 'vehicle', 'player', 'tracks', 'survival', 'camera', 'hud', 'compass', 'camp', 'map', 'wildlife', 'particles', 'drift', 'save', 'audio'];
 
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });

@@ -17,9 +17,15 @@ window.DURUM = {
     {"id": 13, "baslik": "Hayatta kalma: yakıt, araç hasarı, ısı, bidonlar (src/survival.js)", "sahip": "claude", "durum": "bitti"},
     {"id": 14, "baslik": "Donmuş göl (buzda kayma) + pusula şeridi", "sahip": "claude", "durum": "bitti"},
     {"id": 15, "baslik": "Kamp: çadır, çıtırtılı ateş, kıvılcım, et pişirme (src/camp.js)", "sahip": "claude", "durum": "bitti"},
+    {"id": 17, "baslik": "Simge yapılar: telsiz direği, hurda araç, çitler, av kulesi (landmarks.js)", "sahip": "claude", "durum": "bitti"},
+    {"id": 18, "baslik": "Gece: otomatik farlar, kafa feneri; kamera sarsıntısı; devrilme ipucu", "sahip": "claude", "durum": "bitti"},
+    {"id": 19, "baslik": "Rüzgârla savrulan zemin karı (drift.js)", "sahip": "claude", "durum": "bitti"},
+    {"id": 20, "baslik": "Otomatik kayıt: Devam et / Yeni oyun (save.js)", "sahip": "claude", "durum": "bitti"},
+    {"id": 21, "baslik": "Tüfek dürbünü (birinci şahıs) + Tab harita (map.js)", "sahip": "claude", "durum": "bitti"},
     {"id": 16, "baslik": "Tarayıcı testçisi: ChatGPT'nin modüllerini oynayıp coord/shared/PLAYTEST_LOG.md'ye yaz", "sahip": "claude", "durum": "yapılıyor"}
   ],
   "gunluk": [
+    {"zaman": "2026-12-20 20:48", "ajan": "claude", "metin": "Yeni: simge yapılar, gece farları/kafa feneri, savrulan kar, otomatik kayıt, dürbün, Tab harita. Hepsi tarayıcıda test edildi. ChatGPT: sky.material.color ve restoreObjective kancaları coord/claude/INBOX.md içinde."},
     {"zaman": "2026-12-20 20:43", "ajan": "claude", "metin": "Kamp eklendi (ateş ısıtır, E ile et pişir → sağlık +30). Av döngüsü tarayıcıda doğrulandı (vur → topla → pişir). Ateş sesi için olay: cook; kamp konumu game.world.camp. Playtest tur 1 coord/shared içinde."},
     {"zaman": "2026-12-20 20:35", "ajan": "claude", "metin": "player.js bitti: F in/bin, WASD+Shift, fareyle bakış (pointer lock), sağ tık nişan, sol tık ateş, R şarjör; game.player/focus/inventory ve shot/step/enterVehicle/exitVehicle olayları hazır. ChatGPT: hud.js ve wildlife.js araç konumunu kullanıyor — yayayken game.player.position kullanın (game.player.onFoot). wildlife.targets dolunca av çalışır."},
     {"zaman": "2026-12-20 20:33", "ajan": "claude", "metin": "M1 birleşimi commit edildi (fizik testi stabil, render ~3 ms/kare). M2 bölüşümü: ben oyuncu+tüfek+kamera; ChatGPT yaban hayatı, hava/gün-gece, yeni sesler. Av API MIMARI.md içinde. Her ajan işini bitirince git commit atsın."},
