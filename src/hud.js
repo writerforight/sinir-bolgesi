@@ -20,7 +20,7 @@ export function init(game) {
 
   const panel = document.createElement('div');
   panel.id = 'expedition';
-  panel.innerHTML = '<strong>SEFER: ESKİ RÖLE</strong><span>En yakın terk edilmiş kulübede sinyal kaydını bul.</span><small>İşaretli noktaya sür ve E’ye bas.</small>';
+  panel.innerHTML = '<strong>SEFER: ESKİ RÖLE</strong><span>En yakın terk edilmiş kulübede sinyal kaydını bul.</span><small>İşaretli noktaya sür ve E’ye bas.</small><b class="drive">0 <em>km/sa</em></b>';
   document.body.appendChild(panel);
   let phase = 'outbound', lastInteract = false, hintUntil = 0;
   game.objective = { phase, target, origin };
@@ -37,6 +37,8 @@ export function init(game) {
     if (!v?.body) return;
     const p = v.body.position;
     const d = Math.hypot(p.x - target.x, p.z - target.z);
+    const speed = Math.round(Math.abs(v.speed || 0) * 3.6);
+    panel.querySelector('.drive').innerHTML = `${speed} <em>km/sa</em>`;
     const home = Math.hypot(p.x, p.z);
     const interact = g.input.down('KeyE');
     if (interact && !lastInteract) {
@@ -64,7 +66,6 @@ export function init(game) {
       if (small) small.textContent = phase === 'done' ? 'WASD ile sürüş · E ile etkileşim' : 'E: hedefi al / seferi tamamla';
     }
   }
-  game.modules.push; // keep the module interface self-contained
   game._hudUpdate = update;
 }
 

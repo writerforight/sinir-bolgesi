@@ -7,9 +7,9 @@ export function init(game) {
   const start = new THREE.Vector3(105 + rand() * 22, 0, -15 - rand() * 26);
   start.y = world.heightAt(start.x, start.z);
   const deer = new THREE.Group();
-  const coat = new THREE.MeshStandardMaterial({ color: '#9a6442', roughness: 0.92, flatShading: true });
-  const dark = new THREE.MeshStandardMaterial({ color: '#51372b', roughness: 1, flatShading: true });
-  const cream = new THREE.MeshStandardMaterial({ color: '#ead9bc', roughness: 1, flatShading: true });
+  const coat = new THREE.MeshStandardMaterial({ color: '#9a6442', roughness: 0.92, flatShading: true, transparent: true });
+  const dark = new THREE.MeshStandardMaterial({ color: '#51372b', roughness: 1, flatShading: true, transparent: true });
+  const cream = new THREE.MeshStandardMaterial({ color: '#ead9bc', roughness: 1, flatShading: true, transparent: true });
   function part(geo, mat, pos, scale, rotY = 0) {
     const m = new THREE.Mesh(geo, mat); m.position.set(...pos); m.scale.set(...scale); m.rotation.y = rotY; m.castShadow = true; deer.add(m); return m;
   }
@@ -51,7 +51,7 @@ export function init(game) {
       deer.position.y = world.heightAt(deer.position.x, deer.position.z);
       deer.rotation.y = Math.atan2(dir.x, dir.z);
       fade = Math.max(0, fade - dt * 0.35);
-      deer.traverse(o => { if (o.isMesh) o.material.transparent = true; if (o.isMesh) o.material.opacity = fade; });
+      deer.traverse(o => { if (o.isMesh) o.material.opacity = fade; });
       if (fade === 0) deer.visible = false;
     }
     label.style.opacity = dist < 75 ? String(Math.min(1, (75 - dist) / 24)) : '0';

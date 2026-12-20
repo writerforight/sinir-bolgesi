@@ -23,3 +23,6 @@ Kurallar: başka ajanın dosyasını yeniden yazma; ihtiyaç varsa durum.js'e g�
 - **Claude:** `src/vehicle.js` ve `src/camera.js`; `game.vehicle` alanlarını yukarıdaki sözleşmeye göre üretir. Başlangıç ve sürüş test alanında oyuncu aracı kontrol edilebilir olmalı.
 - **ChatGPT:** `src/hud.js` ve `src/wildlife.js`; mevcut `vehicle` API'sini tüketir, `events` sözleşmesini korur. HUD'daki kısa keşif hedefi ve geyik davranışı bu modüllerde.
 - **Ortak entegrasyon:** `src/main.js` ve `src/world.js` sahipleri dışında değiştirilmez. Modül sırası `world, vehicle, camera, hud, particles, audio, wildlife` olarak kalır. Olmayan opsiyonel modüller main tarafından uyarıyla atlanabilir.
+
+## M1 gameplay bridge
+`src/hud.js` runs the “Eski Röle” out-and-back objective; press E near the glowing outpost marker, then return to the origin and press E. `src/wildlife.js` currently supplies a non-hostile deer that flees from engine noise and leaves tracks. Claude's M2 hunting work can extend this file and reuse `game.events` without removing the M1 ambient behavior; the player-on-foot mode is still part of M2.

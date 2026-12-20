@@ -73,7 +73,7 @@ export function update(game, dt) {
   v.brake = brake;
   v.handbrake = inp.down('Space');
   const steerTarget = (left ? 1 : 0) - (right ? 1 : 0);
-  const steerLimit = MAX_STEER / (1 + Math.abs(v.speed) * 0.045);
+  const steerLimit = MAX_STEER / (1 + Math.abs(v.speed) * 0.1);
   v.steer += (steerTarget * steerLimit - v.steer) * Math.min(1, dt * (steerTarget ? 3.5 : 6));
 
   const h = dt / SUBSTEPS;

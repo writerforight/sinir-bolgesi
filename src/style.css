@@ -10,3 +10,5 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfd8e3;font-family:sy
 #expedition{position:fixed;right:18px;top:18px;width:min(290px,calc(100vw - 36px));padding:14px 16px;border:1px solid #e8c98a55;border-radius:8px;background:#17202bd9;color:#f4f1e8;box-shadow:0 8px 30px #0004;pointer-events:none;display:grid;gap:6px;backdrop-filter:blur(8px)}
 #expedition strong{font-size:12px;letter-spacing:.13em;color:#ffc66d}#expedition span{font-size:14px}#expedition small{font-size:12px;color:#c0c8d0}
 #wildlife-note{position:fixed;max-width:250px;padding:7px 10px;border-radius:5px;background:#17202bbd;color:#eef3f8;font-size:12px;pointer-events:none;transition:opacity .2s;opacity:0}
+
+#expedition .drive{font-size:30px;line-height:1;font-variant-numeric:tabular-nums;margin-top:3px;color:#fff}#expedition .drive em{font-size:11px;font-style:normal;letter-spacing:.1em;color:#bdc8d3}
