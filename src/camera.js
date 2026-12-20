@@ -54,6 +54,14 @@ function onFoot(game, dt) {
 }
 
 export function update(game, dt) {
+  if (!game.started) {
+    // title screen: slow orbit around the truck
+    const b = game.vehicle.body.position, a = performance.now() * 0.00006;
+    game.camera.position.set(b.x + Math.sin(a) * 13, b.y + 3.2, b.z + Math.cos(a) * 13);
+    game.camera.lookAt(b.x, b.y + 1, b.z);
+    pos.copy(game.camera.position);
+    return;
+  }
   if (game.player?.onFoot) onFoot(game, dt); else onVehicle(game, dt);
   // short, decaying screen shake
   if (shake > 0.001) {
