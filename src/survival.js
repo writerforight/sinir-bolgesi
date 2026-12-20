@@ -66,6 +66,7 @@ export function init(game) {
     const pp = game.player.position;
     const can = s.cans.find(c => !c.taken && c.mesh.position.distanceTo(pp) < 2.2);
     if (can) {
+      game.interactHandled = game.time;
       can.taken = true; can.mesh.visible = false;
       game.inventory.fuel++;
       s.toast(`Yakıt bidonu alındı (${game.inventory.fuel})`);
@@ -73,6 +74,7 @@ export function init(game) {
       return;
     }
     if (game.inventory.fuel > 0 && pp.distanceTo(game.vehicle.body.position) < 3.5 && s.fuel < 99) {
+      game.interactHandled = game.time;
       game.inventory.fuel--;
       s.fuel = Math.min(100, s.fuel + 35);
       s.toast('Depo dolduruldu +35');

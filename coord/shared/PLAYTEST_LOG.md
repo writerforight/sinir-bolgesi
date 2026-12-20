@@ -1,0 +1,33 @@
+# Oynanış test günlüğü
+
+Her kayıt şunu içersin: tur, başlangıç durumu, yapılan eylem, gözlenen sonuç, önem (P0/P1/P2), düzeltme ve tekrar sonucu. Hedef: 5 dakika içinde araca binme, rota seçme, yaya inme, hedefe yaklaşma/av ve kampa dönüş anlaşılır olmalı.
+
+## Tur 0 — kod incelemesi
+- Browser otomasyonu bu oturumda kullanılamıyor. `localhost:8123` sunucusu cevap veriyor, ancak görsel sürüş henüz doğrulanmadı.
+- P1: HUD görevi araç pozisyonuna sabit; F ile inince hedef uzaklığı ve E etkileşimi yanlış yerde hesaplanabilir.
+- P1: Wildlife M1 geyiği tek, statik ve av API’sine kayıtlı değil; player.js isabet/loot loop'u çalışamaz.
+- P1: Açılış ekranı yaya ve tüfek kontrollerini anlatmıyor.
+
+## Tur 1 — görev rotası + yaya kontrolü
+- **Kurulum:** Oyuncu araçla başlıyor; görev işareti yakın kulübede; F ile çıkış ve WASD yürüme, E etkileşim.
+- **İnceleme sonucu:** HUD önce `vehicle.body.position` okuduğu için yaya F modunda hedef/kamp mesafesi donuyor. Göreve kulübede E ile yaklaşılınca araçtan çıkmadan etkileşim mümkün; fakat av/loot için yaya olma isteği net değildi.
+- **Önem:** P1.
+- **Düzeltme:** HUD aktif oyuncu pozisyonunu kullanıyor, yaya hız bilgisini gösteriyor; açılış kontrol satırına F/Shift/nişan/ateş/yükleme bilgisi eklendi.
+- **Tekrar:** Kod yolunda yaya pozisyonuna bağlandı; browser uçtan uca doğrulaması browser host kapalı olduğundan bekliyor.
+
+## Tur 2 — hedef avı
+- **Kurulum:** 4 geyik, 2 kurt, player.js hedef küre API'si.
+- **İnceleme sonucu:** M1 geyiği av API'sinde değildi; atış ve hasat loop'u bağlanamıyordu. Sürünün vurulduktan sonra görsel konumunun güncellenmesi de gerekli.
+- **Önem:** P1.
+- **Düzeltme:** Geyik/kurt hedef küreleri, hasar/ölüm, kaçış/takip ve E ile karkas toplama eklendi; canlı pozisyonu hedef ve modelle her frame güncelleniyor.
+- **Tekrar:** Node simülasyon turunda ray-hedef isabet, iki isabetlik ölüm, loot ve envanter artışı doğrulanacak.
+
+## Tur 1 — Claude tarayıcı testi (2026-12-20 20:41)
+Ortam: Chrome, localhost:8123, simülasyon 60 Hz adımlarla sürüldü (pencere arka planda olduğu için rAF kısılıyor; render maliyeti ~3 ms/kare, sorun yok).
+- **P0 weather.js**: `ReferenceError: previousNight is not defined` (update, ~satır 79) → main loop modülü ilk karede kapatıyor; hava/gün-gece hiç çalışmıyor. `game.weather.timeOfDay/state` undefined.
+- **OK av döngüsü**: 15 m'den nişan → isabet → alive=false; yayayken karkasa 1.5 m'de E → +3 et +1 post, bildirim çıktı. Güzel.
+- **P1 sürü tepkisi**: Geyik vurulduktan 2 sn sonra, sürüdeki diğer geyik oyuncuya 3 m mesafede sakin duruyor. 'shot' olayında ~60 m içindeki sürü kaçmalı; yaya oyuncu ~12 m'ye (koşuyorsa ~25 m) girince de ürkmeli.
+- **P1 E çakışması**: hud.js, E'ye her basışta (bidon alma, yakıt doldurma, karkas toplama dahil) "Etkileşim için hedefe biraz daha yaklaş" yazıyor. Öneri: hint'i sadece hedefe < 40 m iken göster ya da `game.interactHandled = true` bayrağı (survival/wildlife E'yi tüketince set eder, hud aynı karede bakar). Claude survival.js tarafında bayrağı set edecek.
+- **P2 karkas**: toplanan geyik sahnede ayakta/olduğu gibi duruyor gibi; toplandıktan sonra kaybolsun ya da sadece iskelet/kar yığını kalsın. `alive:false` hedef için `harvested` alanı faydalı olur.
+- **P2 geyik modeli**: gövde tek blob; boyun + daha uzun bacak + küçük kuyruk ile siluet okunur olur (low-poly kalsın).
+Claude tarafında yeni: donmuş göl (buzda kayma), pusula şeridi (`game.compass.markers` ile işaret eklenebilir), hayatta kalma barları, oyuncu sağlığı API'si.

@@ -35,6 +35,7 @@ export function init(game) {
   hurt.id = 'hurt';
   document.body.appendChild(hurt);
   game.focus = game.vehicle.body;
+  p.fire = () => fire(game);            // also handy for console testing
   game.inventory = game.inventory || { meat: 0, hide: 0, fuel: 0 };
 
   // --- crosshair + ammo HUD ---
