@@ -216,13 +216,18 @@ export function init(game) {
     const k = `${Math.floor(t.x / CELL)},${Math.floor(t.z / CELL)}`;
     (grid.get(k) || grid.set(k, []).get(k)).push(t);
   }
+  function addCollider(t) {
+    trees.push(t);
+    const k = `${Math.floor(t.x / CELL)},${Math.floor(t.z / CELL)}`;
+    (grid.get(k) || grid.set(k, []).get(k)).push(t);
+  }
   function collidersNear(x, z) {
     const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL), out = [];
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const a = grid.get(`${gx + i},${gz + j}`); if (a) out.push(...a); }
     return out;
   }
 
-  game.world = { size: SIZE, lake: LAKE, onIce, heightAt, normalAt, trees, cabins, collidersNear, sun, hemi, terrain, fbm, vnoise };
+  game.world = { size: SIZE, lake: LAKE, onIce, addCollider, heightAt, normalAt, trees, cabins, collidersNear, sun, hemi, terrain, fbm, vnoise };
 }
 
 export function update(game) {
