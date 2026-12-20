@@ -309,8 +309,11 @@ function buildHunter() {
   const box = (w, h, d, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.castShadow = true; return m; };
 
   const torso = new THREE.Group(); torso.position.y = 1.15; g.add(torso);
-  const body = box(0.62, 0.72, 0.4, parka); torso.add(body);
-  const hood = box(0.5, 0.14, 0.42, fur); hood.position.y = 0.4; torso.add(hood);
+  const cap = (r, len, mat, segs = 6) => { const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 3, segs), mat); m.castShadow = true; return m; };
+  const body = cap(0.3, 0.32, parka, 7); body.scale.set(1.05, 1, 0.72); torso.add(body);
+  const hem = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.35, 0.12, 8), M('#b8551f')); hem.position.y = -0.38; hem.scale.z = 0.75; torso.add(hem);
+  const zip = box(0.03, 0.6, 0.02, M('#2a2a2a')); zip.position.set(0, 0, -0.225); torso.add(zip);
+  const hood = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.08, 5, 10), fur); hood.rotation.x = Math.PI / 2; hood.position.y = 0.42; hood.castShadow = true; torso.add(hood);
   const bp = box(0.46, 0.55, 0.24, pack); bp.position.set(0, 0.04, 0.32); torso.add(bp);
   const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 6), M('#8a6a44')); roll.rotation.z = Math.PI / 2; roll.position.set(0, 0.36, 0.34); roll.castShadow = true; torso.add(roll);
   const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 1), skin); head.position.y = 0.62; head.scale.set(1, 1.1, 1); head.castShadow = true; torso.add(head);
@@ -321,8 +324,9 @@ function buildHunter() {
 
   const limb = (w, h, mat, foot) => {
     const pivot = new THREE.Group();
-    const m = box(w, h, w, mat); m.position.y = -h / 2; pivot.add(m);
-    if (foot) { const b = box(w * 1.1, 0.12, w * 1.6, boots); b.position.set(0, -h, -0.05); pivot.add(b); }
+    const m = cap(w / 2, h - w, mat); m.position.y = -h / 2; pivot.add(m);
+    if (foot) { const b = box(w * 1.05, 0.14, w * 1.55, boots); b.position.set(0, -h + 0.02, -0.06); pivot.add(b); }
+    else { const mit = new THREE.Mesh(new THREE.IcosahedronGeometry(w * 0.55, 0), M('#3a3f46')); mit.position.y = -h - 0.02; mit.castShadow = true; pivot.add(mit); }
     return pivot;
   };
   const legL = limb(0.22, 0.8, pants, true); legL.position.set(-0.15, 0.82, 0); g.add(legL);
