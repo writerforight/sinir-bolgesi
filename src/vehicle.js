@@ -136,10 +136,12 @@ function step(game, v, world, h) {
     const wheelSide = new THREE.Vector3().crossVectors(_n, wheelFwd).normalize().negate();
 
     const vLong = _v.dot(wheelFwd), vLat = _v.dot(wheelSide);
-    const maxGrip = MU * susp * (v.handbrake && !w.front ? 0.45 : 1);
+    const grip = world.onIce?.(w.worldPos.x, w.worldPos.z) ? 0.22 : 1;
+    w.onIce = grip < 1;
+    const maxGrip = MU * grip * susp * (v.handbrake && !w.front ? 0.45 : 1);
 
     // lateral: kill sideways velocity, limited by grip
-    let fLat = -vLat * 20000;
+    let fLat = -vLat * 20000 * (w.onIce ? 0.3 : 1);
     // longitudinal: engine, brakes, rolling resistance
     let fLong = 0;
     if (v.throttle) fLong += (ENGINE_F / driven) * (v.enginePower ?? 1) * v.throttle * Math.max(0.25, 1 - Math.abs(v.speed) / 38);

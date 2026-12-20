@@ -24,7 +24,9 @@ export const SIZE = 640;      // world is SIZE x SIZE metres, centred on the ori
 const SEG = 176;
 
 // Analytic height so physics and mesh agree.
-function heightRaw(x, z) {
+// Frozen lake: a flat sheet of ice in a shallow bowl.
+export const LAKE = { x: -80, z: 70, r: 38 };
+function heightBase(x, z) {
   const n = fbm(x * 0.006 + 11, z * 0.006 + 7);
   const hills = (n - 0.45) * 46;
   const detail = (fbm(x * 0.03, z * 0.03, 3) - 0.5) * 3.2;
@@ -33,6 +35,14 @@ function heightRaw(x, z) {
   const ridge = Math.pow(Math.min(edge, 1.6), 2) * 55 * (0.6 + fbm(x * 0.012, z * 0.012, 3));
   const flat = Math.max(0, 1 - r / 60);                               // calm spawn valley
   return (hills + detail) * (1 - flat * 0.85) + ridge;
+}
+LAKE.level = heightBase(LAKE.x, LAKE.z) - 2.2;
+function heightRaw(x, z) {
+  const h = heightBase(x, z);
+  const d = Math.hypot(x - LAKE.x, z - LAKE.z) / LAKE.r;
+  if (d >= 1.6) return h;
+  const t = THREE.MathUtils.smoothstep(d, 0.92, 1.6);   // 0 on the ice, 1 beyond the bank
+  return LAKE.level - 0.6 * (1 - t) + (h - LAKE.level + 0.6) * t;
 }
 
 export function init(game) {
@@ -93,6 +103,29 @@ export function init(game) {
   terrain.receiveShadow = true;
   scene.add(terrain);
 
+  // ice sheet with a few crack lines
+  const ice = new THREE.Mesh(new THREE.CircleGeometry(LAKE.r * 1.02, 40), new THREE.MeshStandardMaterial({ color: '#b9d9ec', roughness: 0.12, metalness: 0.15, transparent: true, opacity: 0.93 }));
+  ice.rotation.x = -Math.PI / 2;
+  ice.position.set(LAKE.x, LAKE.level + 0.02, LAKE.z);
+  ice.receiveShadow = true;
+  scene.add(ice);
+  const crackPts = [];
+  const cr = rng(91);
+  for (let k = 0; k < 14; k++) {
+    let a = cr() * 6.28, rr = cr() * LAKE.r * 0.7, x = LAKE.x + Math.cos(a) * rr, z = LAKE.z + Math.sin(a) * rr;
+    let dir = cr() * 6.28;
+    for (let j = 0; j < 6; j++) {
+      const nx = x + Math.cos(dir) * 3.5, nz = z + Math.sin(dir) * 3.5;
+      if (Math.hypot(nx - LAKE.x, nz - LAKE.z) > LAKE.r * 0.95) break;
+      crackPts.push(x, LAKE.level + 0.05, z, nx, LAKE.level + 0.05, nz);
+      x = nx; z = nz; dir += (cr() - 0.5) * 1.2;
+    }
+  }
+  const crackGeo = new THREE.BufferGeometry();
+  crackGeo.setAttribute('position', new THREE.Float32BufferAttribute(crackPts, 3));
+  scene.add(new THREE.LineSegments(crackGeo, new THREE.LineBasicMaterial({ color: '#eaf6ff', transparent: true, opacity: 0.7 })));
+  const onIce = (x, z) => Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r;
+
   // Mesh-exact height (barycentric on the PlaneGeometry triangles) so wheels sit on the visible surface.
   const step = SIZE / SEG;
   function vert(ix, iz) { return p.getY(iz * (SEG + 1) + ix); }
@@ -124,7 +157,7 @@ export function init(game) {
   for (let tries = 0; trees.length < MAXT && tries < 20000; tries++) {
     const x = (rand() - 0.5) * SIZE * 0.92, z = (rand() - 0.5) * SIZE * 0.92;
     const r = Math.hypot(x, z);
-    if (r < 22) continue;
+    if (r < 22 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r * 1.15) continue;
     const forest = fbm(x * 0.012 + 40, z * 0.012 - 9, 3);
     if (forest < 0.47 && rand() > 0.06) continue;
     if (normalAt(x, z).y < 0.82) continue;
@@ -150,7 +183,7 @@ export function init(game) {
   const rocks = [];
   for (let i = 0; i < 220; i++) {
     const x = (rand() - 0.5) * SIZE * 0.9, z = (rand() - 0.5) * SIZE * 0.9;
-    if (Math.hypot(x, z) < 25) continue;
+    if (Math.hypot(x, z) < 25 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r) continue;
     rocks.push({ x, z, y: heightAt(x, z), s: 0.5 + rand() * rand() * 3.2, rot: rand() * 6.28 });
   }
   const rockMesh = new THREE.InstancedMesh(rockGeo, new THREE.MeshStandardMaterial({ color: '#80858b', flatShading: true, roughness: 1 }), rocks.length);
@@ -189,7 +222,7 @@ export function init(game) {
     return out;
   }
 
-  game.world = { size: SIZE, heightAt, normalAt, trees, cabins, collidersNear, sun, hemi, terrain, fbm, vnoise };
+  game.world = { size: SIZE, lake: LAKE, onIce, heightAt, normalAt, trees, cabins, collidersNear, sun, hemi, terrain, fbm, vnoise };
 }
 
 export function update(game) {
