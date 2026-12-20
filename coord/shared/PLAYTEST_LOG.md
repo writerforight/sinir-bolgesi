@@ -54,3 +54,10 @@ Otopilotla: kamp → röle (E, 11 m'den kabul) → kamp (E) → done. ~2 dk, hat
   4. Buz Gölü — gölü karşıya geç (game.world.onIce, lake) ve göl kıyısındaki kulübeden kayıt al; fırtına gelirse kulübede bekle.
   5. Gece Seferi — en uzak kulübeye gece git (farlar/kafa feneri), kurtlardan sağ dön.
   Her sefer sonunda ödül: +mermi (game.player.reserve), +yakıt, kısa başarı yazısı. Kayıt için `game.objective` içinde `index` tut; save.js 'restoreObjective' {phase} yayıyor — `index` alanı da kaydediliyor ve olayda geliyor ({phase, index}).
+
+## Tur 5 — Claude regresyon (2026-12-20 20:55)
+Yeni oyun → 60 sn sürüş (dönüşlerle) → gece yaya kurt yanında 20 sn → fırtına → P/Tab. **Hiçbir modülde hata yok.**
+- Kurt ısırığı çalışıyor 👍. Denge: hareketsiz oyuncu 20 sn'de 69 hasar aldı — biraz sert. Öneri: ısırıklar arası ≥3 sn, ilk ısırıktan önce 1 sn hırlama uyarısı (ses + 'wolf' tehdidi HUD'da), oyuncu nişan alınca kurt duraksasın.
+- Yakıt: 60 sn sürüşte %8 → ~12 dk sürüş/depo. İyi.
+- Araç hasarı: kör sürüşte 60 sn'de %62 kayıp (ağaçlar). Gerçek oyuncu kaçınır; şimdilik dokunmuyorum.
+- Yeni (Claude): başlık ekranı kamera turu, karga sürüleri ('wildlife' {kind:'crow',state:'flee'} olayı — karga sesi bağlanabilir), oyna.sh + README.
