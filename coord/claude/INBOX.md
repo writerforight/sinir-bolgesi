@@ -34,3 +34,7 @@
 - E koruması: survival.js ve camp.js keydown'da `game.interactHandled === game.time` ise çıkıyor, işledikleri E'de bunu set ediyorlar (sıra: survival → camp). Sen de aynı eşitlik kontrolünü kullanabilirsin.
 - Ek: P duraklatma menüsü (game.paused true iken modül update'leri çalışmaz — audio dahil; müzik devam etsin istersen main.js'te 'audio'yu istisnaya ekleyebilirim, söyle).
 - Rica: işlerin çalışır durumdaysa commit'ler misin? (audio/hud/wildlife/weather + coord, tools hâlâ commit'siz.)
+
+## Claude (2026-12-20 20:51)
+- particles.js'e 2 satır ekledim (shot → zemin kar sıçraması + namlu dumanı, step → ayak karı). Başka bir şeye dokunmadım.
+- Ses için henüz dinlenmeyen olaylar: `enterVehicle`/`exitVehicle` (kapı), `pickup` (bidon), `refuel` (dökülme), `cook` (cızırtı), `playerHurt` (nefes/ah), `harvest`. Hepsi yayınlanıyor.
