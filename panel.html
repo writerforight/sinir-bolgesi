@@ -1,0 +1,24 @@
+<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>Oyun — İlerleme</title>
+<style>
+body{font:15px system-ui;background:#15171a;color:#e6e6e6;margin:0;padding:28px;max-width:980px;margin:auto}
+h1{font-size:20px;margin:0 0 4px}#faz{color:#9aa;margin-bottom:22px}#faz.done{color:#4ade80;font-size:28px;font-weight:700}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:20px}h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:#889}
+.t{padding:9px 12px;border-radius:8px;background:#1f2226;margin:6px 0;display:flex;gap:10px;align-items:center}
+.b{font-size:11px;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.claude{background:#d97757;color:#111}.chatgpt{background:#10a37f;color:#111}.kullanici{background:#888;color:#111}
+.s-bitti{opacity:.5;text-decoration:line-through}.s-yapılıyor{outline:1px solid #fbbf24}
+.l{padding:7px 0;border-bottom:1px solid #2a2d31}.l small{color:#778}#ts{color:#556;font-size:12px;margin-top:20px}
+</style></head><body>
+<h1 id="p"></h1><div id="faz"></div>
+<div class="cols"><div><h2>Görevler</h2><div id="g"></div></div><div><h2>Günlük</h2><div id="l"></div></div></div>
+<div id="ts"></div>
+<script>
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function draw(){const d=window.DURUM;if(!d)return;
+p.textContent=d.proje;faz.textContent=d.faz;faz.className=/TAMAMLANDI/.test(d.faz)?'done':'';
+g.innerHTML=d.gorevler.map(t=>`<div class="t s-${t.durum}"><span class="b ${t.sahip}">${esc(t.sahip)}</span><span>${esc(t.baslik)}</span><small style="margin-left:auto;color:#889">${esc(t.durum)}</small></div>`).join('');
+l.innerHTML=d.gunluk.map(e=>`<div class="l"><small>${esc(e.zaman)} · </small><span class="b ${e.ajan}">${esc(e.ajan)}</span> ${esc(e.metin)}</div>`).join('');
+ts.textContent='Son kontrol: '+new Date().toLocaleTimeString('tr');}
+function load(){const s=document.createElement('script');s.src='durum.js?'+Date.now();s.onload=()=>{draw();s.remove()};document.body.appendChild(s)}
+load();setInterval(load,4000);
+</script></body></html>
