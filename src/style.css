@@ -12,3 +12,15 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfd8e3;font-family:sy
 #wildlife-note{position:fixed;max-width:250px;padding:7px 10px;border-radius:5px;background:#17202bbd;color:#eef3f8;font-size:12px;pointer-events:none;transition:opacity .2s;opacity:0}
 
 #expedition .drive{font-size:30px;line-height:1;font-variant-numeric:tabular-nums;margin-top:3px;color:#fff}#expedition .drive em{font-size:11px;font-style:normal;letter-spacing:.1em;color:#bdc8d3}
+/* player (claude) */
+#crosshair{position:fixed;left:50%;top:50%;width:0;height:0;pointer-events:none;display:none}
+#crosshair i{position:absolute;background:#fff;box-shadow:0 0 2px #000a;transition:all .12s}
+#crosshair i:nth-child(1){left:-1px;top:-14px;width:2px;height:8px}
+#crosshair i:nth-child(2){left:-1px;top:6px;width:2px;height:8px}
+#crosshair i:nth-child(3){left:-14px;top:-1px;width:8px;height:2px}
+#crosshair i:nth-child(4){left:6px;top:-1px;width:8px;height:2px}
+#crosshair.aim i:nth-child(1){top:-8px;height:5px}#crosshair.aim i:nth-child(2){top:3px;height:5px}
+#crosshair.aim i:nth-child(3){left:-8px;width:5px}#crosshair.aim i:nth-child(4){left:3px;width:5px}
+#ammo{position:fixed;right:22px;bottom:18px;color:#fff;text-shadow:0 1px 3px #000a;font-size:14px;letter-spacing:.08em;text-align:right;display:none}
+#ammo b{font-size:30px}
+#enter-tip{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);color:#fff;text-shadow:0 1px 3px #000c;font-size:15px;pointer-events:none}

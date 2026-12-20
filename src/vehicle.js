@@ -55,7 +55,7 @@ export function init(game) {
   };
   body.position.set(0, world.heightAt(0, 0) + 1.5, 0);
   game.vehicle = v;
-  addEventListener('keydown', e => { if (e.code === 'KeyR') v.reset(); });
+  addEventListener('keydown', e => { if (e.code === 'KeyR' && !game.player?.onFoot) v.reset(); });
 }
 
 export function update(game, dt) {
@@ -63,15 +63,17 @@ export function update(game, dt) {
   if (!game.started) { placeWheels(v); return; }
 
   // ---- driver input (smoothed) ----
-  const fwdKey = inp.down('KeyW') || inp.down('ArrowUp');
-  const backKey = inp.down('KeyS') || inp.down('ArrowDown');
-  const left = inp.down('KeyA') || inp.down('ArrowLeft'), right = inp.down('KeyD') || inp.down('ArrowRight');
+  const drive = !game.player?.onFoot;                 // nobody at the wheel: coast and hold the handbrake
+  const key = c => drive && inp.down(c);
+  const fwdKey = key('KeyW') || key('ArrowUp');
+  const backKey = key('KeyS') || key('ArrowDown');
+  const left = key('KeyA') || key('ArrowLeft'), right = key('KeyD') || key('ArrowRight');
   let targetThrottle = 0, brake = 0;
   if (fwdKey) { if (v.speed < -0.5) brake = 1; else targetThrottle = 1; }
   if (backKey) { if (v.speed > 0.5) brake = 1; else targetThrottle = -0.55; }
   v.throttle += (targetThrottle - v.throttle) * Math.min(1, dt * 6);
   v.brake = brake;
-  v.handbrake = inp.down('Space');
+  v.handbrake = drive ? inp.down('Space') : true;
   const steerTarget = (left ? 1 : 0) - (right ? 1 : 0);
   const steerLimit = MAX_STEER / (1 + Math.abs(v.speed) * 0.1);
   v.steer += (steerTarget * steerLimit - v.steer) * Math.min(1, dt * (steerTarget ? 3.5 : 6));

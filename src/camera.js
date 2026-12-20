@@ -6,7 +6,7 @@ const pos = new THREE.Vector3(), look = new THREE.Vector3(), tmp = new THREE.Vec
 
 export function init(game) {
   const el = game.renderer.domElement;
-  el.addEventListener('pointerdown', e => { dragging = true; el.setPointerCapture(e.pointerId); });
+  el.addEventListener('pointerdown', e => { if (game.player?.onFoot) return; dragging = true; el.setPointerCapture(e.pointerId); });
   el.addEventListener('pointerup', () => { dragging = false; });
   el.addEventListener('pointermove', e => {
     if (!dragging) return;
@@ -20,7 +20,26 @@ export function init(game) {
   pos.copy(game.camera.position);
 }
 
+const fwd = new THREE.Vector3(), right = new THREE.Vector3(), piv = new THREE.Vector3();
+function onFoot(game, dt) {
+  const p = game.player, cam = game.camera, world = game.world;
+  const pitch = p.pitch - p.recoil * 0.04;
+  fwd.set(-Math.sin(p.yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(p.yaw) * Math.cos(pitch));
+  right.set(Math.cos(p.yaw), 0, -Math.sin(p.yaw));
+  const back = p.aiming ? 1.7 : 3.6, sh = p.aiming ? 0.5 : 0.7;
+  piv.copy(p.position).add(tmp.set(0, 1.65, 0)).addScaledVector(right, sh);
+  tmp.copy(piv).addScaledVector(fwd, -back);
+  const minY = world.heightAt(tmp.x, tmp.z) + 0.4;
+  if (tmp.y < minY) tmp.y = minY;
+  pos.lerp(tmp, 1 - Math.exp(-dt * 18));
+  cam.position.copy(pos);
+  cam.lookAt(look.copy(piv).addScaledVector(fwd, 20));
+  const fov = p.aiming ? 34 : p.running ? 66 : 60;
+  if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 10); cam.updateProjectionMatrix(); }
+}
+
 export function update(game, dt) {
+  if (game.player?.onFoot) return onFoot(game, dt);
   const v = game.vehicle, cam = game.camera, world = game.world;
   // relax the orbit back behind the car after the player lets go
   if (!dragging && game.time - lastDrag > 1.5 && Math.abs(v.speed) > 3) yawOff *= 1 - Math.min(1, dt * 1.2);

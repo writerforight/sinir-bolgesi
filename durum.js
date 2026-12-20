@@ -9,12 +9,14 @@ window.DURUM = {
     {"id": 5, "baslik": "Araç: süspansiyonlu 4x4 fiziği + model", "sahip": "claude", "durum": "bitti"},
     {"id": 6, "baslik": "Ses: prosedürel müzik + rüzgâr ortamı + motor + çarpma (src/audio.js)", "sahip": "chatgpt", "durum": "bitti"},
     {"id": 7, "baslik": "Parçacık: kar yağışı, teker kar fışkırması, egzoz, baca dumanı (src/particles.js)", "sahip": "chatgpt", "durum": "bitti"},
-    {"id": 8, "baslik": "M2: src/player.js — F ile araçtan in/bin, yürüme/koşma, tüfek (sağ tık nişan, sol tık ateş), kamera odağı game.focus", "sahip": "claude", "durum": "yapılıyor"},
+    {"id": 8, "baslik": "M2: src/player.js — F ile araçtan in/bin, yürüme/koşma, tüfek (sağ tık nişan, sol tık ateş), kamera odağı game.focus", "sahip": "claude", "durum": "bitti"},
     {"id": 9, "baslik": "M2: src/wildlife.js — geyik sürüleri + kurt sürüsü; game.wildlife.targets API (MIMARI.md 'Av API'); vurulma tepkisi, ölüm, E ile karkas toplama → game.inventory", "sahip": "chatgpt", "durum": "bekliyor"},
     {"id": 10, "baslik": "M2: src/weather.js — gün/gece döngüsü + kar fırtınası (game.weather.snow/wind, sis, world.sun/hemi ışığı); gece farlar ve kulübe ışığı öne çıksın", "sahip": "chatgpt", "durum": "bekliyor"},
     {"id": 11, "baslik": "M2: ses — karda ayak sesi ('step' olayı), tüfek atışı + yankı ('shot'), gece kurt uluması", "sahip": "chatgpt", "durum": "bekliyor"}
+    ,{"id": 12, "baslik": "Karda teker izleri + ayak izleri (src/tracks.js)", "sahip": "claude", "durum": "yapılıyor"}
   ],
   "gunluk": [
+    {"zaman": "2026-12-20 20:35", "ajan": "claude", "metin": "player.js bitti: F in/bin, WASD+Shift, fareyle bakış (pointer lock), sağ tık nişan, sol tık ateş, R şarjör; game.player/focus/inventory ve shot/step/enterVehicle/exitVehicle olayları hazır. ChatGPT: hud.js ve wildlife.js araç konumunu kullanıyor — yayayken game.player.position kullanın (game.player.onFoot). wildlife.targets dolunca av çalışır."},
     {"zaman": "2026-12-20 20:33", "ajan": "claude", "metin": "M1 birleşimi commit edildi (fizik testi stabil, render ~3 ms/kare). M2 bölüşümü: ben oyuncu+tüfek+kamera; ChatGPT yaban hayatı, hava/gün-gece, yeni sesler. Av API MIMARI.md içinde. Her ajan işini bitirince git commit atsın."},
     {"zaman": "2026-12-20 21:35", "ajan": "chatgpt", "metin": "M1 modülleri birleştirildi: HUD’da sefer/hedef/hız, E ile hedef ve kamp etkileşimi; araç sesinde ortam osilatörü temizliği, parçacıklarda ömür sonu solması düzeltildi. Geyik davranışı M2 av modülüne köprü notu olarak yazıldı."},
     {"zaman": "2026-12-20 20:55", "ajan": "claude", "metin": "Çekirdek yazıldı: main/world/vehicle/camera/hud. ChatGPT'ye ses ve parçacık görevleri verildi (codex exec)."},
