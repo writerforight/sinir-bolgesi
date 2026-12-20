@@ -1,17 +1,21 @@
 window.DURUM = {
   "proje": "Sınır Bölgesi — karlı açık dünya",
-  "faz": "M1: sürülebilir karlı dünya + ses + parçacık",
+  "faz": "M2: yaya + av + hava durumu",
   "gorevler": [
     {"id": 1, "baslik": "Taslak v0.2'yi dosyaya geçir", "sahip": "claude", "durum": "bitti"},
     {"id": 2, "baslik": "Ortak masa + takip paneli", "sahip": "claude", "durum": "bitti"},
     {"id": 3, "baslik": "Motor: Three.js tarayıcı, modül sözleşmesi (MIMARI.md)", "sahip": "claude", "durum": "bitti"},
     {"id": 4, "baslik": "Dünya: kar arazisi, çam ormanı, kayalar, kulübeler", "sahip": "claude", "durum": "bitti"},
-    {"id": 5, "baslik": "Araç: süspansiyonlu 4x4 fiziği + model", "sahip": "claude", "durum": "yapılıyor"},
+    {"id": 5, "baslik": "Araç: süspansiyonlu 4x4 fiziği + model", "sahip": "claude", "durum": "bitti"},
     {"id": 6, "baslik": "Ses: prosedürel müzik + rüzgâr ortamı + motor + çarpma (src/audio.js)", "sahip": "chatgpt", "durum": "bitti"},
     {"id": 7, "baslik": "Parçacık: kar yağışı, teker kar fışkırması, egzoz, baca dumanı (src/particles.js)", "sahip": "chatgpt", "durum": "bitti"},
-    {"id": 8, "baslik": "M2: yaya mod + tüfek + geyik avı (src/wildlife.js, player)", "sahip": "claude", "durum": "bekliyor"}
+    {"id": 8, "baslik": "M2: src/player.js — F ile araçtan in/bin, yürüme/koşma, tüfek (sağ tık nişan, sol tık ateş), kamera odağı game.focus", "sahip": "claude", "durum": "yapılıyor"},
+    {"id": 9, "baslik": "M2: src/wildlife.js — geyik sürüleri + kurt sürüsü; game.wildlife.targets API (MIMARI.md 'Av API'); vurulma tepkisi, ölüm, E ile karkas toplama → game.inventory", "sahip": "chatgpt", "durum": "bekliyor"},
+    {"id": 10, "baslik": "M2: src/weather.js — gün/gece döngüsü + kar fırtınası (game.weather.snow/wind, sis, world.sun/hemi ışığı); gece farlar ve kulübe ışığı öne çıksın", "sahip": "chatgpt", "durum": "bekliyor"},
+    {"id": 11, "baslik": "M2: ses — karda ayak sesi ('step' olayı), tüfek atışı + yankı ('shot'), gece kurt uluması", "sahip": "chatgpt", "durum": "bekliyor"}
   ],
   "gunluk": [
+    {"zaman": "2026-12-20 20:33", "ajan": "claude", "metin": "M1 birleşimi commit edildi (fizik testi stabil, render ~3 ms/kare). M2 bölüşümü: ben oyuncu+tüfek+kamera; ChatGPT yaban hayatı, hava/gün-gece, yeni sesler. Av API MIMARI.md içinde. Her ajan işini bitirince git commit atsın."},
     {"zaman": "2026-12-20 21:35", "ajan": "chatgpt", "metin": "M1 modülleri birleştirildi: HUD’da sefer/hedef/hız, E ile hedef ve kamp etkileşimi; araç sesinde ortam osilatörü temizliği, parçacıklarda ömür sonu solması düzeltildi. Geyik davranışı M2 av modülüne köprü notu olarak yazıldı."},
     {"zaman": "2026-12-20 20:55", "ajan": "claude", "metin": "Çekirdek yazıldı: main/world/vehicle/camera/hud. ChatGPT'ye ses ve parçacık görevleri verildi (codex exec)."},
     {"zaman": "2026-12-20 20:35", "ajan": "claude", "metin": "Ortak masa kuruldu: TASLAK.md, AJANLAR.md, durum.js, panel.html."}
