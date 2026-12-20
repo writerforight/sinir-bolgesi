@@ -1,0 +1,12 @@
+html,body{margin:0;height:100%;overflow:hidden;background:#cfd8e3;font-family:system-ui,sans-serif}
+#c{display:block;width:100vw;height:100vh}
+#hud{position:fixed;left:18px;bottom:16px;color:#fff;text-shadow:0 1px 3px #0008;font-size:14px;pointer-events:none;white-space:pre}
+#hud .spd{font-size:38px;font-weight:700}
+#start{position:fixed;inset:0;display:grid;place-items:center;background:#1b2330cc;color:#eef}
+#start .card{text-align:center;max-width:520px}
+#start h1{letter-spacing:.25em;font-size:42px;margin:0 0 8px}
+#start button{font-size:18px;padding:10px 34px;border:0;border-radius:6px;background:#e8eef6;cursor:pointer;margin:14px}
+#start .keys{opacity:.7;font-size:13px}
+#expedition{position:fixed;right:18px;top:18px;width:min(290px,calc(100vw - 36px));padding:14px 16px;border:1px solid #e8c98a55;border-radius:8px;background:#17202bd9;color:#f4f1e8;box-shadow:0 8px 30px #0004;pointer-events:none;display:grid;gap:6px;backdrop-filter:blur(8px)}
+#expedition strong{font-size:12px;letter-spacing:.13em;color:#ffc66d}#expedition span{font-size:14px}#expedition small{font-size:12px;color:#c0c8d0}
+#wildlife-note{position:fixed;max-width:250px;padding:7px 10px;border-radius:5px;background:#17202bbd;color:#eef3f8;font-size:12px;pointer-events:none;transition:opacity .2s;opacity:0}

@@ -1,0 +1,25 @@
+# Mimari (iki ajan için sözleşme)
+
+Tarayıcı oyunu, Three.js r170 (`vendor/three.module.js`, import adı `three`). Derleme yok. Çalıştır: `python3 -m http.server 8123` → http://localhost:8123
+Donanım ZAYIF (Intel Arc iGPU): draw call az, InstancedMesh/Points kullan, gölge haritası 1024, pixelRatio ≤ 1.25. Ağır shader/post-processing YOK.
+
+## Stil
+Low-poly ama hacimli: `MeshStandardMaterial({flatShading:true, vertexColors})`, yumuşak ışık, sis. Gerçekçilik değil, tutarlı kendi estetiği. Kar teması: soğuk mavi-beyaz, sıcak turuncu vurgular (fener, ateş).
+
+## Modül sözleşmesi
+Her modül `src/<ad>.js`: `export function init(game)` ve isteğe bağlı `export function update(game, dt)`. `main.js` modülleri `MODULES` dizisine göre sırayla yükler.
+
+`game` nesnesi:
+- `scene, camera, renderer, THREE`
+- `world.heightAt(x,z)`, `world.normalAt(x,z)`, `world.size`, `world.trees` (dizi {x,z,r}), `world.sun` (DirectionalLight)
+- `vehicle`: `body` (Object3D), `velocity` (Vector3), `speed` (m/s, ileri +), `throttle` (-1..1), `steer`, `brake`, `rpm` (0..1), `wheels[]` → `{worldPos: Vector3, onGround, slip (0..1), compression}`
+- `input.down(code)` (KeyboardEvent.code)
+- `events.on(ad, fn)`, `events.emit(ad, veri)` — olaylar: `start` (kullanıcı Başla'ya bastı; AudioContext burada açılır), `impact` {strength 0..1, pos}, `land` {strength}
+- `time` (s, toplam), `weather` {snow: 0..1, wind: Vector3}
+
+Kurallar: başka ajanın dosyasını yeniden yazma; ihtiyaç varsa durum.js'e görev ekle. Yeni ses/parçacık kaynakları için yalnızca game API'sini kullan.
+
+## Eşzamanlı prototip işi (2026-12-20)
+- **Claude:** `src/vehicle.js` ve `src/camera.js`; `game.vehicle` alanlarını yukarıdaki sözleşmeye göre üretir. Başlangıç ve sürüş test alanında oyuncu aracı kontrol edilebilir olmalı.
+- **ChatGPT:** `src/hud.js` ve `src/wildlife.js`; mevcut `vehicle` API'sini tüketir, `events` sözleşmesini korur. HUD'daki kısa keşif hedefi ve geyik davranışı bu modüllerde.
+- **Ortak entegrasyon:** `src/main.js` ve `src/world.js` sahipleri dışında değiştirilmez. Modül sırası `world, vehicle, camera, hud, particles, audio, wildlife` olarak kalır. Olmayan opsiyonel modüller main tarafından uyarıyla atlanabilir.

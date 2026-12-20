@@ -1,0 +1,40 @@
+import * as THREE from 'three';
+
+// Chase camera: follows the vehicle, mouse drag orbits, wheel zooms, never dips under the terrain.
+let yawOff = 0, pitch = 0.32, dist = 9, dragging = false, lastDrag = -10;
+const pos = new THREE.Vector3(), look = new THREE.Vector3(), tmp = new THREE.Vector3();
+
+export function init(game) {
+  const el = game.renderer.domElement;
+  el.addEventListener('pointerdown', e => { dragging = true; el.setPointerCapture(e.pointerId); });
+  el.addEventListener('pointerup', () => { dragging = false; });
+  el.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    yawOff -= e.movementX * 0.005;
+    pitch = THREE.MathUtils.clamp(pitch + e.movementY * 0.004, 0.05, 1.2);
+    lastDrag = game.time;
+  });
+  el.addEventListener('wheel', e => { dist = THREE.MathUtils.clamp(dist * (1 + Math.sign(e.deltaY) * 0.1), 5, 28); }, { passive: true });
+  const b = game.vehicle.body.position;
+  game.camera.position.set(b.x, b.y + 4, b.z + 10);
+  pos.copy(game.camera.position);
+}
+
+export function update(game, dt) {
+  const v = game.vehicle, cam = game.camera, world = game.world;
+  // relax the orbit back behind the car after the player lets go
+  if (!dragging && game.time - lastDrag > 1.5 && Math.abs(v.speed) > 3) yawOff *= 1 - Math.min(1, dt * 1.2);
+  const carYaw = new THREE.Euler().setFromQuaternion(v.body.quaternion, 'YXZ').y;
+  const yaw = carYaw + yawOff;
+  const d = dist + Math.min(4, Math.abs(v.speed) * 0.12);
+  tmp.set(Math.sin(yaw) * Math.cos(pitch) * d, Math.sin(pitch) * d + 1.2, Math.cos(yaw) * Math.cos(pitch) * d).add(v.body.position);
+  const minY = world.heightAt(tmp.x, tmp.z) + 1.2;
+  if (tmp.y < minY) tmp.y = minY;
+  pos.lerp(tmp, 1 - Math.exp(-dt * 6));
+  cam.position.copy(pos);
+  look.copy(v.body.position).add(tmp.set(0, 1.3, 0));
+  look.addScaledVector(v.velocity, 0.12);
+  cam.lookAt(look);
+  const fov = 60 + Math.min(14, Math.abs(v.speed) * 0.4);
+  if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 3); cam.updateProjectionMatrix(); }
+}
