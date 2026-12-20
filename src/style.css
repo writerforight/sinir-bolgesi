@@ -47,3 +47,12 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfd8e3;font-family:sy
 #compass .marks i{position:absolute;top:20px;transform:translateX(-50%)}
 #compass .marks i::before{content:'';display:block;width:9px;height:9px;margin:auto;background:var(--c);transform:rotate(45deg);box-shadow:0 0 4px #0008}
 #compass .marks em{display:block;margin-top:3px;font-style:normal;font-size:9px;color:var(--c);white-space:nowrap;text-shadow:0 1px 2px #000c;letter-spacing:.05em;text-align:center}
+
+#expedition .meta{color:#aab8c5;font-size:10px;letter-spacing:.08em}
+#start button.secondary{background:transparent;color:#eef;border:1px solid #eef6;font-size:15px;padding:9px 22px}
+/* scope (claude) */
+#scope{position:fixed;inset:0;pointer-events:none;display:none}
+#scope .ring{position:absolute;left:50%;top:50%;width:min(78vh,78vw);height:min(78vh,78vw);transform:translate(-50%,-50%);border-radius:50%;box-shadow:0 0 0 100vmax #05070a,inset 0 0 40px 10px #05070acc}
+#scope .h{position:absolute;left:12%;right:12%;top:50%;height:1px;background:#0b0d10}
+#scope .v{position:absolute;top:12%;bottom:12%;left:50%;width:1px;background:#0b0d10}
+#scope .dot{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#d0261b}

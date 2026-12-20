@@ -49,7 +49,11 @@ export function init(game) {
   const tip = document.createElement('div');
   tip.id = 'enter-tip';
   document.body.appendChild(tip);
-  p.ui = { cross, ammoEl, tip };
+  const scope = document.createElement('div');
+  scope.id = 'scope';
+  scope.innerHTML = '<div class="ring"></div><div class="h"></div><div class="v"></div><div class="dot"></div>';
+  document.body.appendChild(scope);
+  p.ui = { cross, ammoEl, tip, scope };
 
   // muzzle flash
   const flash = new THREE.PointLight('#ffcf80', 0, 12, 2);
@@ -91,7 +95,7 @@ export function init(game) {
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('mousemove', e => {
     if (!p.onFoot || document.pointerLockElement !== canvas) return;
-    const sens = p.aiming ? 0.0012 : 0.0025;
+    const sens = p.scoped ? 0.0005 : p.aiming ? 0.0012 : 0.0025;
     p.yaw -= e.movementX * sens;
     p.pitch = THREE.MathUtils.clamp(p.pitch + e.movementY * sens, -0.9, 1.1);
   });
@@ -226,6 +230,13 @@ export function update(game, dt) {
   p.ui.ammoEl.style.display = p.onFoot ? 'block' : 'none';
   p.ui.ammoEl.innerHTML = `TÜFEK <b>${p.ammo}</b> / ${p.reserve}${p.reloading > 0 ? ' · dolduruluyor…' : ''}` +
     (p.onFoot && document.pointerLockElement !== game.renderer.domElement ? '<br><small>bakmak için tıkla</small>' : '');
+
+  // scope: after holding aim briefly, switch to first person
+  p.aimTime = p.aiming && p.onFoot ? (p.aimTime || 0) + dt : 0;
+  p.scoped = p.aimTime > 0.3 && p.reloading <= 0;
+  p.model.visible = p.onFoot && !p.scoped && p.downed <= 0 ? true : p.onFoot && p.downed > 0;
+  p.ui.scope.style.display = p.scoped ? 'block' : 'none';
+  p.ui.cross.style.visibility = p.scoped ? 'hidden' : 'visible';
 
   // head torch on at dusk/night while on foot
   const day = game.weather?.daylight ?? 1;

@@ -31,6 +31,16 @@ function onFoot(game, dt) {
   const pitch = p.pitch - p.recoil * 0.04;
   fwd.set(-Math.sin(p.yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(p.yaw) * Math.cos(pitch));
   right.set(Math.cos(p.yaw), 0, -Math.sin(p.yaw));
+  if (p.scoped) {
+    // first person through the scope, with a slow breathing sway
+    const sway = 0.0035;
+    fwd.set(-Math.sin(p.yaw + Math.sin(game.time * 0.9) * sway) * Math.cos(pitch), -Math.sin(pitch + Math.sin(game.time * 1.3) * sway), -Math.cos(p.yaw + Math.sin(game.time * 0.9) * sway) * Math.cos(pitch));
+    pos.copy(p.position).add(tmp.set(0, 1.72, 0)).addScaledVector(fwd, 0.3);
+    cam.position.copy(pos);
+    cam.lookAt(look.copy(pos).add(fwd));
+    if (Math.abs(cam.fov - 16) > 0.05) { cam.fov += (16 - cam.fov) * Math.min(1, dt * 14); cam.updateProjectionMatrix(); }
+    return;
+  }
   const back = p.aiming ? 1.7 : 3.6, sh = p.aiming ? 0.5 : 0.7;
   piv.copy(p.position).add(tmp.set(0, 1.65, 0)).addScaledVector(right, sh);
   tmp.copy(piv).addScaledVector(fwd, -back);
