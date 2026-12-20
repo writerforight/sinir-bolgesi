@@ -1,69 +1,131 @@
 import * as THREE from 'three';
 
-// A compact expedition loop: visit the nearest outpost, collect its radio log,
-// then make it back to the starting camp.
+// A five-step field journal teaches driving, salvage, hunting, ice and night travel.
+const NAMES = ['Eski Röle', 'Hurda Araç', 'Av Kulesi', 'Buz Gölü', 'Gece Kulübesi'];
+const clampIndex = i => Math.max(0, Math.min(NAMES.length, Number.isInteger(i) ? i : 0));
+
 export function init(game) {
   const { world, scene } = game;
   const origin = new THREE.Vector3(0, world.heightAt(0, 0), 0);
-  const cabins = [...(world.cabins || [])].sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
-  const site = cabins.find(c => Math.hypot(c.x, c.z) > 30) || cabins[0] || { x: 90, z: -30, y: world.heightAt(90, -30) };
-  const target = new THREE.Vector3(site.x, site.y, site.z);
+  const cabins = [...(world.cabins || [])];
+  const nearest = cabins.slice().sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)).find(c => Math.hypot(c.x, c.z) > 30) || cabins[0];
+  const remote = cabins.slice().sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z))[0] || nearest;
+  const target = new THREE.Vector3();
   const marker = new THREE.Group();
   const ring = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.13, 6, 24), new THREE.MeshBasicMaterial({ color: '#ffb454' }));
-  ring.rotation.x = Math.PI / 2;
-  ring.position.y = 0.35;
+  ring.rotation.x = Math.PI / 2; ring.position.y = 0.35;
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.75, 12, 8, 1, true), new THREE.MeshBasicMaterial({ color: '#ffb454', transparent: true, opacity: 0.32, depthWrite: false }));
-  beam.position.y = 6;
-  marker.add(ring, beam);
-  marker.position.copy(target);
-  scene.add(marker);
+  beam.position.y = 6; marker.add(ring, beam); scene.add(marker);
 
   const panel = document.createElement('div');
   panel.id = 'expedition';
-  panel.innerHTML = '<strong>SEFER: ESKİ RÖLE</strong><span>En yakın terk edilmiş kulübede sinyal kaydını bul.</span><small>İşaretli noktaya sür ve E’ye bas.</small><b class="drive">0 <em>km/sa</em></b>';
+  panel.innerHTML = '<strong>SEFER 1/5 · ESKİ RÖLE</strong><span>İşaretli telsiz direğine git ve sinyal kaydını al.</span><small>Direğe yaklaş ve E’ye bas.</small><b class="drive">0 <em>km/sa</em></b><small class="meta"></small>';
   document.body.appendChild(panel);
-  let phase = 'outbound', lastInteract = false, hintUntil = 0;
-  game.objective = { phase, target, origin };
-  game.events.on('impact', e => {
-    if (e?.strength > 0.68) showHint('Sert darbe! Aracı kayalardan uzak tut.');
+
+  let phase = 'outbound', index = 0, lastInteract = false, hintUntil = 0;
+  let meatAtStart = game.inventory?.meat || 0;
+  let fuelAtStart = game.inventory?.fuel || 0;
+  const getCamp = () => game.world.camp?.position || origin;
+  function missionTarget(i) {
+    if (i === 0) return world.landmarks?.mast || nearest;
+    if (i === 1) return world.landmarks?.wreck || nearest;
+    if (i === 2) return world.landmarks?.stand || nearest;
+    if (i === 3 && world.lake) { const x = world.lake.x - world.lake.r - 12, z = world.lake.z; return { x, z, y: world.heightAt(x, z) }; }
+    if (i === 4) return remote;
+    return origin;
+  }
+  function syncObjective() {
+    index = clampIndex(index);
+    phase = index >= NAMES.length ? 'done' : phase;
+    const t = missionTarget(index);
+    if (t) target.set(t.x, t.level ?? t.y ?? world.heightAt(t.x, t.z), t.z);
+    marker.visible = index < NAMES.length && phase === 'outbound';
+    marker.position.set(target.x, target.y, target.z);
+    if (game.objective) Object.assign(game.objective, { phase, index, target, origin: getCamp(), meatAtStart, fuelAtStart });
+    const name = index < NAMES.length ? NAMES[index] : 'Serbest Keşif';
+    panel.querySelector('strong').textContent = `SEFER ${Math.min(index + 1, NAMES.length)}/${NAMES.length} · ${name.toLocaleUpperCase('tr-TR')}`;
+  }
+  game.objective = { phase, index, target, origin, marker, meatAtStart };
+  syncObjective();
+  game.events.on('restoreObjective', e => {
+    index = clampIndex(e?.index); phase = e?.phase || 'outbound';
+    meatAtStart = Number.isFinite(e?.meatAtStart) ? e.meatAtStart : (game.inventory?.meat || 0);
+    fuelAtStart = Number.isFinite(e?.fuelAtStart) ? e.fuelAtStart : (game.inventory?.fuel || 0);
+    syncObjective();
+    showHint(phase === 'done' ? 'Sefer zinciri tamam. Serbest keşfe devam et.' : phase === 'return' ? 'Hedef bulundu. Kampa dön.' : 'Görevine devam et.');
   });
+  game.events.on('harvest', e => showHint('Av tamamlandı: +' + e.meat + ' et, +' + e.hide + ' post.'));
+  game.events.on('impact', e => { if (e?.strength > 0.68) showHint('Sert darbe! Aracı kayalardan uzak tut.'); });
+  game.events.on('playerHurt', e => showHint('Yaralandın · sağlık ' + Math.round(e.health) + '/100'));
+
   function showHint(text) {
     const small = panel.querySelector('small');
     if (small) small.textContent = text;
     hintUntil = game.time + 3;
   }
+  function targetHint(g, distance) {
+    if (index === 0) return 'Telsiz direğine yaklaş ve E ile kaydı al.';
+    if (index === 1) return 'Hurda aracın yanına git; arama için E’ye bas.';
+    if (index === 2) return (g.inventory?.meat || 0) <= meatAtStart ? 'Kule çevresindeki geyiklerden birini avla; karkasa E ile yaklaş.' : 'Et bulundu. Kulede E ile avı kaydet.';
+    if (index === 3) return 'Buzun üstünden karşı kıyıya geç ve E’ye bas.';
+    if (index === 4) return (g.weather?.daylight ?? 1) > 0.23 ? 'Gece olunca uzak kulübeye git; hava kararırken kampta bekle.' : 'Gece kulübesine ulaş ve E ile işareti bırak.';
+    return 'Sefer zinciri tamamlandı.';
+  }
+  function reward(g, completedIndex) {
+    if (g.player) g.player.reserve = Math.min(60, (g.player.reserve || 0) + 2);
+    if (g.survival) g.survival.fuel = Math.min(100, g.survival.fuel + 12);
+    const items = ['harita notu', 'yakıt ve mermi', 'av kaydı', 'buz geçiş notu', 'kurt bölgesi haritası'];
+    g.events.emit('objective', { phase: 'reward', index: completedIndex, name: NAMES[completedIndex], reward: items[completedIndex] });
+    g.survival?.toast?.(`Sefer ödülü: ${items[completedIndex]} · +12 yakıt · +2 mermi`);
+  }
   function update(g, dt) {
     const v = g.vehicle;
     if (!v?.body) return;
-    const p = v.body.position;
+    const camp = getCamp();
+    g.objective.origin = camp;
+    const p = g.player?.onFoot ? g.player.position : v.body.position;
     const d = Math.hypot(p.x - target.x, p.z - target.z);
-    const speed = Math.round(Math.abs(v.speed || 0) * 3.6);
-    panel.querySelector('.drive').innerHTML = `${speed} <em>km/sa</em>`;
-    const home = Math.hypot(p.x, p.z);
+    const home = Math.hypot(p.x - camp.x, p.z - camp.z);
+    const onFoot = Boolean(g.player?.onFoot);
+    const speed = onFoot ? (g.player.moving ? (g.player.running ? 23 : 12) : 0) : Math.round(Math.abs(v.speed || 0) * 3.6);
+    panel.querySelector('.drive').innerHTML = `${speed} <em>${onFoot ? 'YAYA' : 'km/sa'}</em>`;
+    const carcass = (g.wildlife?.animals || []).some(a => a.state === 'dead' && !a.harvested && a.position.distanceTo(p) < 3.5);
+    const fuelCan = (g.survival?.cans || []).some(c => !c.taken && c.mesh.position.distanceTo(p) < 2.8);
+    const canRefuel = onFoot && (g.inventory?.fuel || 0) > 0 && p.distanceTo(v.body.position) < 3.5 && (g.survival?.fuel ?? 100) < 99;
     const interact = g.input.down('KeyE');
-    if (interact && !lastInteract) {
+    const eFree = g.interactHandled !== g.time && g.time - (g.interactHandled ?? -Infinity) > 0.08;
+    if (interact && !lastInteract && eFree && !carcass && !fuelCan && !canRefuel && phase !== 'done') {
       if (phase === 'outbound' && d < 12) {
-        phase = 'return';
-        marker.visible = false;
-        g.objective.phase = phase;
-        showHint('Sinyal kaydı alındı. Kampa dön!');
-        g.events.emit('objective', { phase, name: 'Eski röle', pos: target });
+        if (index === 1 && (!onFoot || (g.inventory?.fuel || 0) <= fuelAtStart)) showHint(!onFoot ? 'Araçtan F ile in ve hurda çevresinde yakıt bidonu ara.' : 'Yakıt bidonunu E ile al; sonra hurdayı incele.');
+        else if (index === 2 && (g.inventory?.meat || 0) <= meatAtStart) showHint(targetHint(g, d));
+        else if (index === 4 && (g.weather?.daylight ?? 1) > 0.23) showHint(targetHint(g, d));
+        else {
+          g.interactHandled = g.time; phase = 'return'; syncObjective();
+          showHint('Hedef kaydedildi. Kampa dön!');
+          g.events.emit('objective', { phase, index, name: NAMES[index], pos: target });
+        }
       } else if (phase === 'return' && home < 14) {
-        phase = 'done';
-        g.objective.phase = phase;
-        showHint('Sefer tamamlandı. Yeni bölge haritada işaretlendi.');
-        g.events.emit('objective', { phase, name: 'Eski röle', pos: origin });
-      } else showHint('Etkileşim için hedefe biraz daha yaklaş.');
+        g.interactHandled = g.time;
+        const finished = index;
+        reward(g, finished);
+        index++; phase = index >= NAMES.length ? 'done' : 'outbound';
+        meatAtStart = g.inventory?.meat || 0;
+        fuelAtStart = g.inventory?.fuel || 0;
+        syncObjective();
+        showHint(phase === 'done' ? 'Sefer zinciri tamam! Serbest keşfe devam et.' : `Ödül alındı. Yeni hedef: ${NAMES[index]}.`);
+        g.events.emit('objective', { phase, index, name: NAMES[index] || 'Serbest Keşif', pos: target });
+      } else if (d < 40) showHint(targetHint(g, d));
     }
     lastInteract = interact;
     marker.rotation.y += dt * 0.65;
     marker.position.y = target.y + Math.sin(g.time * 2) * 0.25;
-    const small = panel.querySelector('small');
     if (game.time > hintUntil) {
-      if (phase === 'outbound') panel.querySelector('span').textContent = `Röleye ${Math.round(d)} m · hedef işaretine yaklaş.`;
-      else if (phase === 'return') panel.querySelector('span').textContent = `Kampa ${Math.round(home)} m · kaydı teslim et.`;
-      else panel.querySelector('span').textContent = 'Keşif tamamlandı · bölgede serbestçe dolaşabilirsin.';
-      if (small) small.textContent = phase === 'done' ? 'WASD ile sürüş · E ile etkileşim' : 'E: hedefi al / seferi tamamla';
+      const description = phase === 'return' ? `Kampa ${Math.round(home)} m · kaydı teslim et.` : phase === 'done' ? 'Sefer zinciri tamamlandı · bölgede serbest keşfet.' : `${Math.round(d)} m · ${targetHint(g, d)}`;
+      panel.querySelector('span').textContent = description;
+      panel.querySelector('small').textContent = carcass ? 'E: karkası topla' : fuelCan ? 'E: yakıt bidonunu al' : canRefuel ? 'E: depoyu +35 doldur' : (phase === 'return' ? 'E: sefer ödülünü al' : phase === 'done' ? 'F: araçtan in · TAB: harita' : 'E: hedefi kaydet');
+      const weather = g.weather || {};
+      const hour = Number.isFinite(weather.hour) ? String(Math.floor(weather.hour)).padStart(2, '0') + ':00' : '';
+      panel.querySelector('.meta').textContent = hour + ' · ' + (weather.storm > .6 ? 'KAR FIRTINASI' : weather.snow > .65 ? 'YOĞUN KAR' : 'KARLI') + ' · ET ' + (g.inventory?.meat || 0) + ' · POST ' + (g.inventory?.hide || 0);
     }
   }
   game._hudUpdate = update;

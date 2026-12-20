@@ -15,6 +15,8 @@ export function init(game) {
   const canMat = new THREE.MeshStandardMaterial({ color: '#c8342a', flatShading: true, roughness: 0.6, metalness: 0.2 });
   const spots = [];
   for (const c of game.world.cabins) for (let i = 0; i < 2; i++) spots.push([c.x + 5 + i * 1.1, c.z + 4 - i * 0.7]);
+  // The salvage tutorial needs one guaranteed pickup next to the named wreck.
+  if (game.world.landmarks?.wreck) { const w = game.world.landmarks.wreck; spots.push([w.x + 4, w.z + 4], [w.x - 4, w.z - 3]); }
   const rnd = mulberry(77);
   while (spots.length < 22) {
     const x = (rnd() - 0.5) * 480, z = (rnd() - 0.5) * 480;

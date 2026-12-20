@@ -37,6 +37,8 @@ function save(game) {
     player: game.player && { health: game.player.health, ammo: game.player.ammo, reserve: game.player.reserve },
     objective: game.objective?.phase,
     objectiveIndex: game.objective?.index,
+    objectiveMeatAtStart: game.objective?.meatAtStart,
+    objectiveFuelAtStart: game.objective?.fuelAtStart,
   };
   try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* storage full or blocked */ }
 }
@@ -56,6 +58,6 @@ function restore(game, d) {
   }
   if (d.inventory) Object.assign(game.inventory, d.inventory);
   if (game.player && d.player) Object.assign(game.player, d.player);
-  if (d.objective && game.objective) game.events.emit('restoreObjective', { phase: d.objective, index: d.objectiveIndex });
+  if (d.objective && game.objective) game.events.emit('restoreObjective', { phase: d.objective, index: d.objectiveIndex, meatAtStart: d.objectiveMeatAtStart, fuelAtStart: d.objectiveFuelAtStart });
   game.survival?.toast?.('Kayıt yüklendi');
 }

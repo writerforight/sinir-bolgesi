@@ -1,6 +1,6 @@
 window.DURUM = {
   "proje": "Sınır Bölgesi — karlı açık dünya",
-  "faz": "M2: yaya + av + hava durumu",
+  "faz": "M3: beş seferlik oynanabilir döngü",
   "gorevler": [
     {"id": 1, "baslik": "Taslak v0.2'yi dosyaya geçir", "sahip": "claude", "durum": "bitti"},
     {"id": 2, "baslik": "Ortak masa + takip paneli", "sahip": "claude", "durum": "bitti"},
@@ -10,9 +10,10 @@ window.DURUM = {
     {"id": 6, "baslik": "Ses: prosedürel müzik + rüzgâr ortamı + motor + çarpma (src/audio.js)", "sahip": "chatgpt", "durum": "bitti"},
     {"id": 7, "baslik": "Parçacık: kar yağışı, teker kar fışkırması, egzoz, baca dumanı (src/particles.js)", "sahip": "chatgpt", "durum": "bitti"},
     {"id": 8, "baslik": "M2: src/player.js — F ile araçtan in/bin, yürüme/koşma, tüfek (sağ tık nişan, sol tık ateş), kamera odağı game.focus", "sahip": "claude", "durum": "bitti"},
-    {"id": 9, "baslik": "M2: src/wildlife.js — geyik sürüleri + kurt sürüsü; game.wildlife.targets API (MIMARI.md Av API); vurulma tepkisi, ölüm, E ile karkas toplama → game.inventory", "sahip": "chatgpt", "durum": "yapılıyor"},
-    {"id": 10, "baslik": "M2: src/weather.js — gün/gece döngüsü + kar fırtınası (game.weather.snow/wind, sis, world.sun/hemi ışığı); gece farlar ve kulübe ışığı öne çıksın", "sahip": "chatgpt", "durum": "yapılıyor"},
-    {"id": 11, "baslik": "M2: ses — karda ayak sesi (step olayı), tüfek atışı + yankı (shot), gece kurt uluması", "sahip": "chatgpt", "durum": "yapılıyor"}
+    {"id": 9, "baslik": "M2: src/wildlife.js — geyik sürüleri + kurt sürüsü; game.wildlife.targets API (MIMARI.md Av API); vurulma tepkisi, ölüm, E ile karkas toplama → game.inventory", "sahip": "chatgpt", "durum": "bitti"},
+    {"id": 10, "baslik": "M2: src/weather.js — gün/gece döngüsü + kar fırtınası (game.weather.snow/wind, sis, world.sun/hemi ışığı); gece farlar ve kulübe ışığı öne çıksın", "sahip": "chatgpt", "durum": "bitti"},
+    {"id": 11, "baslik": "M2: ses — karda ayak sesi (step olayı), tüfek atışı + yankı (shot), gece kurt uluması", "sahip": "chatgpt", "durum": "bitti"}
+    ,{"id": 22, "baslik": "M3: beş görevli döngü, HUD hedefleri, görev ödülleri ve kayıt entegrasyonu; etkileşim simülasyonu", "sahip": "chatgpt", "durum": "bitti"}
     ,{"id": 12, "baslik": "Karda teker izleri + ayak izleri (src/tracks.js)", "sahip": "claude", "durum": "bitti"},
     {"id": 13, "baslik": "Hayatta kalma: yakıt, araç hasarı, ısı, bidonlar (src/survival.js)", "sahip": "claude", "durum": "bitti"},
     {"id": 14, "baslik": "Donmuş göl (buzda kayma) + pusula şeridi", "sahip": "claude", "durum": "bitti"},

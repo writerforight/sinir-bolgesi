@@ -1,66 +1,204 @@
 import * as THREE from 'three';
 
-// One readable, non-hostile wildlife encounter. The deer flees from engine noise.
+// A small readable hunting sandbox. Deer flee from vehicle/footstep noise;
+// wolves become bolder at night. Hit spheres are exposed to player.js.
+const rand = (() => { let s = 271828; return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646; })();
+const _v = new THREE.Vector3();
+
 export function init(game) {
   const { world, scene } = game;
-  const rand = (() => { let s = 991; return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646; })();
-  const start = new THREE.Vector3(105 + rand() * 22, 0, -15 - rand() * 26);
-  start.y = world.heightAt(start.x, start.z);
-  const deer = new THREE.Group();
-  const coat = new THREE.MeshStandardMaterial({ color: '#9a6442', roughness: 0.92, flatShading: true, transparent: true });
-  const dark = new THREE.MeshStandardMaterial({ color: '#51372b', roughness: 1, flatShading: true, transparent: true });
-  const cream = new THREE.MeshStandardMaterial({ color: '#ead9bc', roughness: 1, flatShading: true, transparent: true });
-  function part(geo, mat, pos, scale, rotY = 0) {
-    const m = new THREE.Mesh(geo, mat); m.position.set(...pos); m.scale.set(...scale); m.rotation.y = rotY; m.castShadow = true; deer.add(m); return m;
-  }
-  part(new THREE.IcosahedronGeometry(0.62, 1), coat, [0, 1.05, 0], [1.35, 0.86, 0.72]);
-  part(new THREE.SphereGeometry(0.32, 8, 6), coat, [0.63, 1.55, 0], [0.8, 0.75, 0.75], -0.3);
-  part(new THREE.ConeGeometry(0.11, 0.48, 5), dark, [0.9, 1.6, 0.13], [1, 1, 1], -0.65);
-  part(new THREE.ConeGeometry(0.07, 0.5, 5), coat, [0.53, 2.0, -0.18], [1, 1, 1], -0.3);
-  part(new THREE.ConeGeometry(0.07, 0.48, 5), coat, [0.54, 2.0, 0.18], [1, 1, 1], -0.25);
-  part(new THREE.SphereGeometry(0.08, 6, 5), cream, [0.9, 1.68, 0.26], [1, 1, 1]);
-  const legs = [];
-  for (const x of [-0.38, 0.38]) for (const z of [-0.32, 0.32]) legs.push(part(new THREE.CylinderGeometry(0.055, 0.075, 0.8, 5), dark, [x, 0.4, z], [1, 1, 1]));
-  deer.position.copy(start);
-  scene.add(deer);
+  const mat = {
+    deer: new THREE.MeshStandardMaterial({ color: '#936041', roughness: 0.95, flatShading: true }),
+    deerDark: new THREE.MeshStandardMaterial({ color: '#4d382b', roughness: 1, flatShading: true }),
+    cream: new THREE.MeshStandardMaterial({ color: '#eee1c9', roughness: 1, flatShading: true }),
+    wolf: new THREE.MeshStandardMaterial({ color: '#424d58', roughness: 1, flatShading: true }),
+    wolfDark: new THREE.MeshStandardMaterial({ color: '#232a31', roughness: 1, flatShading: true }),
+  };
+  const animals = [];
+  const deerSpawns = [[54, -34], [62, -29], [48, -42], [67, -39]];
+  const stand = world.landmarks?.stand;
+  if (stand) deerSpawns.push([stand.x + 23, stand.z - 13], [stand.x + 28, stand.z + 7], [stand.x + 17, stand.z + 18]);
+  deerSpawns.forEach((p, i) => animals.push(makeAnimal(game, 'deer', p[0], p[1], i === 0, mat)));
+  animals.push(makeAnimal(game, 'wolf', -108, 94, false, mat), makeAnimal(game, 'wolf', -116, 100, false, mat));
+  const targets = animals.map(a => a.target);
+  game.wildlife = { animals, targets, carcasses: [], notice: '' };
 
-  const tracks = new THREE.Group();
-  const trackMat = new THREE.MeshBasicMaterial({ color: '#8594a4', transparent: true, opacity: 0.65 });
-  for (let i = 0; i < 7; i++) {
-    const hoof = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.18, 4), trackMat);
-    hoof.rotation.x = Math.PI; hoof.position.set(start.x - 1.8 - i * 0.65, world.heightAt(start.x - 1.8 - i * 0.65, start.z) + 0.05, start.z + Math.sin(i * 1.4) * 0.6); tracks.add(hoof);
-  }
-  scene.add(tracks);
-  let fleeing = false, fade = 1;
-  const dir = new THREE.Vector3();
-  const label = document.createElement('div');
-  label.id = 'wildlife-note'; label.textContent = 'Taze geyik izleri'; document.body.appendChild(label);
+  const note = document.createElement('div');
+  note.id = 'wildlife-note'; document.body.appendChild(note);
+  let hintUntil = 0, lastE = false;
+  const say = (text, duration = 3.2) => { game.wildlife.notice = text; hintUntil = game.time + duration; };
+  game.events.on('shot', e => {
+    const origin = e?.origin || e?.point;
+    if (!origin) return;
+    for (const a of animals) {
+      if (a.state === 'dead') continue;
+      const d = a.position.distanceTo(origin);
+      if (a.kind === 'deer' && d < 60) {
+        a.state = 'flee'; a.fleeTimer = 8; a.dir.set(a.position.x - origin.x, 0, a.position.z - origin.z).normalize();
+      } else if (a.kind === 'wolf' && d < 70) {
+        a.state = 'retreat'; a.fleeTimer = 4; a.dir.set(a.position.x - origin.x, 0, a.position.z - origin.z).normalize();
+      }
+    }
+    if (e.hit) {
+      const dead = animals.find(a => a.state === 'dead' && !a.harvested && a.position.distanceTo(e.point) < 6);
+      if (dead) say('Av tamamlandı. Karkasa yaklaş ve E ile topla.');
+    } else say('Silah sesi yayıldı; yakındaki hayvanlar ürktü.');
+  });
+  game.events.on('wildlife', e => {
+    if (e.kind === 'deer' && e.state === 'flee') say('Geyikler motor/koşu sesinden ürktü. Yavaş yaklaş.');
+    if (e.kind === 'wolf' && e.state === 'stalk') say('Kurtlar yakında. Silahı hazırla veya araca dön.');
+  });
+
   function update(g, dt) {
-    const vehicle = g.vehicle;
-    if (!vehicle?.body) return;
-    const p = vehicle.body.position;
-    const dist = Math.hypot(p.x - deer.position.x, p.z - deer.position.z);
-    const loud = Math.abs(vehicle.speed || 0) > 3.2;
-    if (!fleeing && dist < 27 && loud) {
-      fleeing = true; fade = 1;
-      dir.set(deer.position.x - p.x, 0, deer.position.z - p.z).normalize();
-      g.events.emit('wildlife', { kind: 'deer', state: 'flee', distance: dist });
+    const player = g.player;
+    const onFoot = Boolean(player?.onFoot);
+    const p = onFoot ? player.position : g.vehicle?.body.position;
+    if (!p) return;
+    const speed = onFoot ? (player.running ? 6.4 : player.moving ? 3.2 : 0) : Math.abs(g.vehicle?.speed || 0);
+    const noisy = speed > (onFoot ? 2.4 : 3.0);
+    const daylight = g.weather?.daylight ?? 0.6;
+
+    for (const a of animals) {
+      const d = Math.hypot(p.x - a.position.x, p.z - a.position.z);
+      if (a.kind === 'deer' && a.state !== 'dead') {
+        if (d < (onFoot ? (player.running ? 28 : 19) : 28) && noisy && (a.state === 'idle' || a.state === 'alert')) {
+          a.state = 'flee'; a.fleeTimer = 8;
+          a.dir.set(a.position.x - p.x, 0, a.position.z - p.z).normalize();
+          for (const herdMate of animals) if (herdMate.kind === 'deer' && herdMate !== a && herdMate.state === 'idle' && herdMate.position.distanceTo(a.position) < 24) {
+            herdMate.state = 'flee'; herdMate.fleeTimer = 7; herdMate.dir.copy(a.dir).applyAxisAngle(_v.set(0, 1, 0), (rand() - .5) * .8);
+          }
+          g.events.emit('wildlife', { kind: 'deer', state: 'flee', distance: d });
+        }
+        if (d < 40 && !noisy && a.state === 'idle') a.state = 'alert';
+        if (d > 52 && a.state === 'alert') a.state = 'idle';
+        if ((a.state === 'flee' || a.state === 'wounded') && a.fleeTimer > 0) {
+          a.fleeTimer -= dt;
+          const runSpeed = a.state === 'wounded' ? 4.5 : 8;
+          a.position.addScaledVector(a.dir, dt * runSpeed);
+          a.position.y = world.heightAt(a.position.x, a.position.z);
+          a.group.rotation.y = Math.atan2(a.dir.x, a.dir.z);
+          if (a.fleeTimer <= 0) a.state = a.health < 2 ? 'wounded' : 'idle';
+        }
+      } else if (a.kind === 'wolf' && a.state !== 'dead') {
+        if (daylight < 0.25 && d < 62 && a.state === 'idle') {
+          a.state = 'stalk';
+          g.events.emit('wildlife', { kind: 'wolf', state: 'stalk', distance: d });
+        } else if (daylight > 0.42 && a.state === 'stalk') a.state = 'idle';
+        if (a.state === 'stalk' && d < 42) {
+          const toward = _v.set(p.x - a.position.x, 0, p.z - a.position.z).normalize();
+          if (d > 2.5) a.position.addScaledVector(toward, dt * (onFoot ? 3.8 : 1.8));
+          let bit = false;
+          if (onFoot && d < 2.7 && a.attackCooldown <= 0) {
+            a.attackCooldown = 2.6; bit = true;
+            player.damage?.(15, 'wolf');
+            g.events.emit('wildlife', { kind: 'wolf', state: 'bite', distance: d });
+            g.survival?.toast?.('Kurt ısırdı — kampa kaç!');
+          }
+          a.attackCooldown = Math.max(0, a.attackCooldown - dt);
+          if (bit) { a.state = 'retreat'; a.fleeTimer = 2.5; a.dir.copy(toward).negate(); }
+          a.position.y = world.heightAt(a.position.x, a.position.z);
+          a.group.rotation.y = Math.atan2(toward.x, toward.z);
+        } else if (a.state === 'retreat' && a.fleeTimer > 0) {
+          a.fleeTimer -= dt; a.position.addScaledVector(a.dir, dt * 6);
+          if (a.fleeTimer <= 0) a.state = 'stalk';
+        }
+      }
+      if (a.state !== 'dead') {
+        a.group.position.copy(a.position);
+        a.trackAcc = (a.trackAcc || 0) + dt;
+        if (a.trackAcc > 2.3 && (a.state !== 'idle' || d < 35)) {
+          const yaw = Math.atan2(a.dir.x, a.dir.z);
+          g.tracks?.add?.(a.position.x, a.position.z, yaw, a.kind === 'deer' ? 'hoof' : 'paw');
+          a.trackAcc = 0;
+        }
+        const gait = a.state === 'flee' || a.state === 'wounded' || a.state === 'retreat' ? 14 : 2.2;
+        for (let i = 0; i < a.legs.length; i++) a.legs[i].rotation.x = (a.state === 'idle' || a.state === 'alert' ? 0.08 : 0.55) * Math.sin(g.time * gait + i * Math.PI / 2);
+      }
+      a.target.center.set(a.position.x, a.position.y + (a.kind === 'deer' ? 1.15 : 0.78), a.position.z);
     }
-    if (fleeing && fade > 0) {
-      deer.position.addScaledVector(dir, dt * 8);
-      deer.position.y = world.heightAt(deer.position.x, deer.position.z);
-      deer.rotation.y = Math.atan2(dir.x, dir.z);
-      fade = Math.max(0, fade - dt * 0.35);
-      deer.traverse(o => { if (o.isMesh) o.material.opacity = fade; });
-      if (fade === 0) deer.visible = false;
+
+    // Harvest one carcass at a time; tap E rather than holding it.
+    const eDown = g.input.down('KeyE');
+    const eFree = g.time - (g.interactHandled ?? -Infinity) > 0.08;
+    if (onFoot && eDown && !lastE && eFree) {
+      const carcass = animals.filter(a => a.state === 'dead' && !a.harvested)
+        .sort((a, b) => a.position.distanceToSquared(p) - b.position.distanceToSquared(p))[0];
+      if (carcass && carcass.position.distanceTo(p) < 3.5) {
+        carcass.harvested = true;
+        g.interactHandled = g.time;
+        carcass.group.visible = false;
+        const meat = carcass.kind === 'deer' ? 3 : 2;
+        g.inventory.meat = (g.inventory.meat || 0) + meat;
+        g.inventory.hide = (g.inventory.hide || 0) + 1;
+        say(`${carcass.kind === 'deer' ? 'Geyik' : 'Kurt'} toplandı: +${meat} et, +1 post.`);
+        g.survival?.toast?.(`${meat} et, 1 post toplandı`);
+        g.events.emit('harvest', { kind: carcass.kind, meat, hide: 1, pos: carcass.position.clone() });
+      }
     }
-    label.style.opacity = dist < 75 ? String(Math.min(1, (75 - dist) / 24)) : '0';
-    label.textContent = fleeing ? 'Geyik motor sesinden ürküp kaçtı' : (dist < 45 ? 'Yakında geyik var — motor sesini duyabilir' : 'Taze geyik izleri');
-    label.style.left = `${Math.max(16, Math.min(innerWidth - 260, innerWidth / 2 + (deer.position.x - p.x) * 1.1))}px`;
-    label.style.top = `${Math.max(16, Math.min(innerHeight - 60, innerHeight / 2 + (deer.position.z - p.z) * 0.8))}px`;
-    if (fleeing) tracks.visible = false;
+    lastE = eDown;
+
+    const nearest = animals.filter(a => a.state !== 'dead').sort((a, b) => a.position.distanceToSquared(p) - b.position.distanceToSquared(p))[0];
+    const nd = nearest?.position.distanceTo(p) ?? Infinity;
+    note.textContent = game.time < hintUntil ? game.wildlife.notice : (nd < 30 ? `${nearest.kind === 'deer' ? 'Geyik' : 'Kurt'} · ${Math.round(nd)} m` : '');
+    note.style.opacity = nd < 55 || game.time < hintUntil ? '1' : '0';
   }
   game._wildlifeUpdate = update;
+}
+
+function makeAnimal(game, kind, x, z, leader, materials) {
+  const { world, scene, THREE } = game;
+  const group = new THREE.Group();
+  const deer = kind === 'deer';
+  const coat = deer ? materials.deer : materials.wolf;
+  const dark = deer ? materials.deerDark : materials.wolfDark;
+  const length = deer ? 1.5 : 1.2;
+  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.58, 1), coat);
+  body.scale.set(length, deer ? 0.82 : 0.72, 0.7); body.position.y = deer ? 1.05 : 0.72;
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(deer ? 0.16 : 0.18, deer ? 0.28 : 0.23, deer ? 0.7 : 0.45, 6), coat);
+  neck.position.set(deer ? 0.46 : 0.36, deer ? 1.22 : 0.85, 0); neck.rotation.z = -0.5;
+  group.add(neck);
+  const head = new THREE.Mesh(new THREE.IcosahedronGeometry(deer ? 0.29 : 0.24, 1), coat);
+  head.position.set(deer ? 0.65 : 0.54, deer ? 1.48 : 0.98, 0);
+  head.scale.set(0.8, 0.85, 0.76);
+  group.add(body, head);
+  if (deer) { const tail = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.32, 5), materials.cream); tail.position.set(-0.74, 1.08, 0); tail.rotation.z = Math.PI / 2; group.add(tail); }
+  const muzzle = new THREE.Mesh(new THREE.ConeGeometry(deer ? 0.12 : 0.15, 0.35, 5), dark);
+  muzzle.position.set(deer ? 0.91 : 0.79, deer ? 1.4 : 0.93, 0); muzzle.rotation.z = -Math.PI / 2; group.add(muzzle);
+  if (deer && leader) {
+    const antlerMat = new THREE.MeshStandardMaterial({ color: '#ad987c', flatShading: true });
+    for (const side of [-1, 1]) {
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.055, 0.75, 5), antlerMat);
+      beam.position.set(0.45, 1.83, side * 0.22); beam.rotation.z = -0.5; group.add(beam);
+      const tine = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.04, 0.38, 5), antlerMat);
+      tine.position.set(0.3, 2.08, side * 0.28); tine.rotation.z = 0.1; group.add(tine);
+    }
+  }
+  const legs = [];
+  for (const lx of [-0.42, 0.43]) for (const lz of [-0.26, 0.26]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, deer ? 0.77 : 0.48, 5), dark);
+    leg.position.set(lx, deer ? 0.38 : 0.34, lz); group.add(leg); legs.push(leg);
+  }
+  for (const child of group.children) { child.castShadow = true; child.receiveShadow = true; }
+  const position = new THREE.Vector3(x, world.heightAt(x, z), z);
+  group.position.copy(position); scene.add(group);
+  const a = { kind, leader, group, position, state: 'idle', health: deer ? 2 : 3, fleeTimer: 0, attackCooldown: 1.5 + rand() * 2, harvested: false, dir: new THREE.Vector3(1, 0, 0), legs, target: null };
+  const center = new THREE.Vector3(x, position.y + (deer ? 1.15 : 0.78), z);
+  a.target = {
+    center, radius: deer ? 0.88 : 0.68, kind, animal: a, alive: true,
+    onHit(damage, point, direction) {
+      if (a.state === 'dead') return;
+      a.health -= damage;
+      if (a.health <= 0) {
+        a.state = 'dead'; a.target.alive = false; a.group.rotation.z = Math.PI / 2; a.group.position.y = world.heightAt(a.position.x, a.position.z) + 0.25;
+        game.events.emit('wildlife', { kind, state: 'dead', pos: point.clone() });
+      } else {
+        a.state = 'wounded'; a.fleeTimer = 7;
+        a.dir.copy(direction).negate(); a.dir.y = 0; a.dir.normalize();
+        game.events.emit('wildlife', { kind, state: 'wounded', health: a.health, pos: point.clone() });
+      }
+    },
+  };
+  return a;
 }
 
 export function update(game, dt) { game._wildlifeUpdate?.(game, dt); }

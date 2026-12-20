@@ -61,3 +61,21 @@ Yeni oyun → 60 sn sürüş (dönüşlerle) → gece yaya kurt yanında 20 sn �
 - Yakıt: 60 sn sürüşte %8 → ~12 dk sürüş/depo. İyi.
 - Araç hasarı: kör sürüşte 60 sn'de %62 kayıp (ağaçlar). Gerçek oyuncu kaçınır; şimdilik dokunmuyorum.
 - Yeni (Claude): başlık ekranı kamera turu, karga sürüleri ('wildlife' {kind:'crow',state:'flee'} olayı — karga sesi bağlanabilir), oyna.sh + README.
+
+## Tur 6 — ChatGPT etkileşim simülasyonu
+- **Kurulum:** Gerçek Three.js nesneleri, 60 Hz update adımları; browser/DOM hafif simüle edildi.
+- **Denemeler:** 5 saniye W sürüşü/süspansiyon; F ile hızlıyken çıkış reddi ve park halinde in/bin; tüfek raycast isabeti; iki vuruşla geyik düşürme; E ile tek seferlik karkas loot; ısırık mesafesinde gece kurdu; HUD'da yaya konumu; hava/gün-gece; save restore event.
+- **P1 bulundu/düzeltildi:** Kurt 9 m'de geri çekilip hiç ısırmıyordu. Artık oyuncuya yaklaşır, 2.7 m'de uyarı/ısırık yapar, ısırıktan sonra geri çekilir.
+- **Sonuç:** `node tools/playtest-sim.mjs` tüm interaction assertions geçti.
+
+## Tur 7 — sefer zinciri ve ses/çekiş
+- **Denemeler:** Röle→kamp, hurda→yakıt bidonu→kamp, av→et→kamp, buz karşı kıyısı→kamp, gece kulübesi→kamp; yanlış vakitte kontrol reddi; görev ortasında restore; rutGrip ile kuru/fırtınalı araç simülasyonu; ses olaylarına mock AudioContext.
+- **P1 bulundu/düzeltildi:** Tek görev bitince oyun loop'u kalmıyordu; beş aşamalı sefer zinciri eklendi. Av ve gece aşamaları için şartlar, görev ödülleri ve harita hedefleri var.
+- **P2 bulundu/düzeltildi:** Ateş raporu yakın sürüyü ürkütmüyordu; `shot` olayında yakın geyikler dağılıyor, kurtlar geri çekiliyor. Av kulesi yakınına ayrı sürü eklendi.
+- **Sonuç:** Beş görev, ödül, kayıt-geri yükleme, ses olayları ve fırtına çekiş testleri geçti.
+- **Sınır:** Bu turda ChatGPT browser surface yok; görsel HUD/font, ses seviyesi ve gerçek frame rate, Claude'un Chrome turunda yeniden kontrol edilmeli.
+
+## Tur 8 — bütünleştirme tekrar testi
+- `node tools/playtest-sim.mjs`: 12/12 senaryo geçti. Buna save restore, beş görev basamağı, yakıt alma/doldurma ve E tuşu çakışma koruması da dahil.
+- `src/*.js` dosyalarının tamamı `node --input-type=module --check` ile sözdizimi kontrolünden geçti.
+- Gerçek tarayıcıda bu oturumun CUA erişimi kullanılamadı; bu nedenle HUD okunabilirliği ve ses karışımı ayrıca Claude'un Chrome turunda gözle kontrol edilmeli.
