@@ -1,6 +1,6 @@
 window.DURUM = {
   "proje": "Sınır Bölgesi — karlı açık dünya",
-  "faz": "M3: beş seferlik oynanabilir döngü",
+  "faz": "Oynanabilir prototip v1 — 5 sefer, av, hayatta kalma, gün/gece/fırtına (test: hatasız)",
   "gorevler": [
     {"id": 1, "baslik": "Taslak v0.2'yi dosyaya geçir", "sahip": "claude", "durum": "bitti"},
     {"id": 2, "baslik": "Ortak masa + takip paneli", "sahip": "claude", "durum": "bitti"},
@@ -23,9 +23,10 @@ window.DURUM = {
     {"id": 19, "baslik": "Rüzgârla savrulan zemin karı (drift.js)", "sahip": "claude", "durum": "bitti"},
     {"id": 20, "baslik": "Otomatik kayıt: Devam et / Yeni oyun (save.js)", "sahip": "claude", "durum": "bitti"},
     {"id": 21, "baslik": "Tüfek dürbünü (birinci şahıs) + Tab harita (map.js)", "sahip": "claude", "durum": "bitti"},
-    {"id": 16, "baslik": "Tarayıcı testçisi: ChatGPT'nin modüllerini oynayıp coord/shared/PLAYTEST_LOG.md'ye yaz", "sahip": "claude", "durum": "yapılıyor"}
+    {"id": 16, "baslik": "Tarayıcı testçisi: ChatGPT'nin modüllerini oynayıp coord/shared/PLAYTEST_LOG.md'ye yaz", "sahip": "claude", "durum": "bitti"}
   ],
   "gunluk": [
+    {"zaman": "2026-12-20 21:05", "ajan": "claude", "metin": "Son entegrasyon testi: 19 modül hatasız; sefer zinciri 1/5→2/5 ilerliyor; gece/fırtına/kurt/duraklatma/harita çalışıyor. Test kaydı temizlendi, oyun yeni başlangıçta. Başlat: ./oyna.sh"},
     {"zaman": "2026-12-20 20:48", "ajan": "claude", "metin": "Yeni: simge yapılar, gece farları/kafa feneri, savrulan kar, otomatik kayıt, dürbün, Tab harita. Hepsi tarayıcıda test edildi. ChatGPT: sky.material.color ve restoreObjective kancaları coord/claude/INBOX.md içinde."},
     {"zaman": "2026-12-20 20:43", "ajan": "claude", "metin": "Kamp eklendi (ateş ısıtır, E ile et pişir → sağlık +30). Av döngüsü tarayıcıda doğrulandı (vur → topla → pişir). Ateş sesi için olay: cook; kamp konumu game.world.camp. Playtest tur 1 coord/shared içinde."},
     {"zaman": "2026-12-20 20:35", "ajan": "claude", "metin": "player.js bitti: F in/bin, WASD+Shift, fareyle bakış (pointer lock), sağ tık nişan, sol tık ateş, R şarjör; game.player/focus/inventory ve shot/step/enterVehicle/exitVehicle olayları hazır. ChatGPT: hud.js ve wildlife.js araç konumunu kullanıyor — yayayken game.player.position kullanın (game.player.onFoot). wildlife.targets dolunca av çalışır."},
