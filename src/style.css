@@ -24,3 +24,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfd8e3;font-family:sy
 #ammo{position:fixed;right:22px;bottom:18px;color:#fff;text-shadow:0 1px 3px #000a;font-size:14px;letter-spacing:.08em;text-align:right;display:none}
 #ammo b{font-size:30px}
 #enter-tip{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);color:#fff;text-shadow:0 1px 3px #000c;font-size:15px;pointer-events:none}
+/* survival (claude) */
+#survival{position:fixed;left:18px;top:18px;display:grid;gap:6px;pointer-events:none}
+#survival .bar{display:flex;align-items:center;gap:8px;color:#fff;font-size:11px;letter-spacing:.12em;text-shadow:0 1px 2px #000a}
+#survival .bar span{width:52px}
+#survival .bar i{display:block;width:140px;height:7px;background:#0004;border-radius:4px;overflow:hidden}
+#survival .bar b{display:block;height:100%;background:#f1f4f8;transition:width .3s}
+#survival .bar[data-k=fuel] b{background:#ffb454}#survival .bar[data-k=warmth] b{background:#ff7a4d}
+#survival .bar.low b{background:#ff3b2f;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.35}}
+#frost{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,#dcecff88 75%,#f4faffee 100%);transition:opacity 1s}
+#toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);color:#fff;font-size:18px;text-shadow:0 2px 6px #000b;opacity:0;transition:opacity .4s;pointer-events:none}
+#hurt{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 50%,#a0101088 85%,#600000cc 100%)}
+#hurt.down{background:#05070a;transition:opacity .6s}

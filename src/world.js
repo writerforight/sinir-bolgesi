@@ -204,14 +204,16 @@ function mergeCones(layers) {
   const pos = [], col = [];
   const green = new THREE.Color('#2f5a45'), green2 = new THREE.Color('#3b6b50'), snowC = new THREE.Color('#eef3f8');
   for (const L of layers) {
-    const g = new THREE.ConeGeometry(L.r, L.h, 7, 1).toNonIndexed();
+    const g = new THREE.ConeGeometry(L.r, L.h, 7, 3).toNonIndexed();
     g.translate(0, L.y + L.h / 2, 0);
     g.computeVertexNormals();
     const a = g.attributes.position, nn = g.attributes.normal;
     for (let i = 0; i < a.count; i += 3) {
       // faces pointing up-ish get snow on them
-      const ny = (nn.getY(i) + nn.getY(i + 1) + nn.getY(i + 2)) / 3;
-      const cc = ny > 0.42 ? snowC : (i / 3) % 2 ? green : green2;
+      // the upper third of each layer carries a snow cap, plus the odd drift lower down
+      const cy = (a.getY(i) + a.getY(i + 1) + a.getY(i + 2)) / 3;
+      const rel = (cy - L.y) / L.h;
+      const cc = rel > 0.56 || (rel > 0.25 && hash(i, L.y * 10 | 0) > 0.7) ? snowC : (i / 3) % 2 ? green : green2;
       for (let k = 0; k < 3; k++) { pos.push(a.getX(i + k), a.getY(i + k), a.getZ(i + k)); col.push(cc.r, cc.g, cc.b); }
     }
   }

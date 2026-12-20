@@ -37,3 +37,13 @@ Kurallar: başka ajanın dosyasını yeniden yazma; ihtiyaç varsa durum.js'e g�
 
 ## Çalışma düzeni
 Her ajan görevini bitirince: `node --check` + `git add <kendi dosyaları> durum.js && git commit -m "..."`. Başkasının dosyasına küçük entegrasyon değişikliği gerekiyorsa yap ama günlüğe yaz.
+
+## Hayatta kalma (survival.js, Claude)
+- `game.survival`: `fuel`, `health`, `warmth` (0..100), `toast(metin)` → ekranda kısa bildirim (herkes kullanabilir).
+- `game.vehicle.enginePower` (0..1) yakıt/hasara göre motor gücü. `game.player.coldSlow` yürüme çarpanı.
+- `game.weather.timeOfDay`: 0 = gece yarısı, 0.25 = gün doğumu, 0.5 = öğle, 0.75 = gün batımı.
+- Olaylar: `pickup` {kind}, `refuel`.
+
+## Oyuncu sağlığı (player.js, Claude)
+- `game.player.health` (0..100), `game.player.damage(miktar, kaynak)` — yalnızca yayayken etkili. Sıfırda 3 sn karartı, sonra araçta uyanır (sağlık 60, etin yarısı kaybolur).
+- Olaylar: `playerHurt` {amount, from, health}, `playerDown`.

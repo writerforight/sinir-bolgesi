@@ -20,8 +20,20 @@ export function init(game) {
     ammo: MAG, reserve: 20, reloading: 0,
     walkPhase: 0, stepAcc: 0,
     cooldown: 0,
+    health: 100, hurtFlash: 0, downed: 0,
+    // damage from wolves, falls etc. At 0 the player blacks out and wakes up at the truck.
+    damage(amount, from) {
+      if (!p.onFoot || p.downed > 0) return;
+      p.health = Math.max(0, p.health - amount);
+      p.hurtFlash = 1;
+      game.events.emit('playerHurt', { amount, from, health: p.health });
+      if (p.health <= 0) { p.downed = 3; game.events.emit('playerDown', {}); game.survival?.toast?.('Bayıldın… araçta uyandın'); }
+    },
   };
   game.player = p;
+  const hurt = document.createElement('div');
+  hurt.id = 'hurt';
+  document.body.appendChild(hurt);
   game.focus = game.vehicle.body;
   game.inventory = game.inventory || { meat: 0, hide: 0, fuel: 0 };
 
@@ -181,6 +193,21 @@ export function update(game, dt) {
     if (p.reloading <= 0) { const n = Math.min(MAG - p.ammo, p.reserve); p.ammo += n; p.reserve -= n; p.reloading = 0; }
   }
 
+  // health: slow regen, hurt overlay, black-out and wake up in the truck
+  p.hurtFlash = Math.max(0, p.hurtFlash - dt * 1.5);
+  if (p.downed > 0) {
+    p.downed -= dt;
+    if (p.downed <= 0) {
+      p.health = 60; p.onFoot = false; p.aiming = false; p.model.visible = false;
+      game.focus = game.vehicle.body;
+      document.exitPointerLock?.();
+      if (game.inventory) { game.inventory.meat = Math.floor(game.inventory.meat / 2); }
+    }
+  } else if (p.health < 100) p.health = Math.min(100, p.health + dt * (p.onFoot ? 1.2 : 4));
+  const hurtEl = document.getElementById('hurt');
+  hurtEl.style.opacity = String(Math.max(p.hurtFlash * 0.8, (1 - p.health / 100) * 0.55, p.downed > 0 ? 1 - p.downed / 3 + 0.3 : 0));
+  hurtEl.classList.toggle('down', p.downed > 0);
+
   // UI
   const near = !p.onFoot ? Math.abs(game.vehicle.speed) < 4 : p.position.distanceTo(game.vehicle.body.position) < 4.5;
   p.ui.tip.textContent = game.started && near ? (p.onFoot ? 'F: araca bin' : 'F: araçtan in') : '';
@@ -190,13 +217,13 @@ export function update(game, dt) {
   p.ui.ammoEl.innerHTML = `TÜFEK <b>${p.ammo}</b> / ${p.reserve}${p.reloading > 0 ? ' · dolduruluyor…' : ''}` +
     (p.onFoot && document.pointerLockElement !== game.renderer.domElement ? '<br><small>bakmak için tıkla</small>' : '');
 
-  if (!p.onFoot) return;
+  if (!p.onFoot || p.downed > 0) return;
 
   // movement relative to camera yaw
   const f = (inp.down('KeyW') ? 1 : 0) - (inp.down('KeyS') ? 1 : 0);
   const s = (inp.down('KeyD') ? 1 : 0) - (inp.down('KeyA') ? 1 : 0);
   p.running = inp.down('ShiftLeft') && f > 0 && !p.aiming;
-  const speed = p.aiming ? WALK * 0.5 : p.running ? RUN : WALK;
+  const speed = (p.aiming ? WALK * 0.5 : p.running ? RUN : WALK) * (p.coldSlow ?? 1);
   _d.set(0, 0, 0);
   if (f || s) {
     const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw);

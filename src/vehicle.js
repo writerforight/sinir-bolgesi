@@ -142,7 +142,7 @@ function step(game, v, world, h) {
     let fLat = -vLat * 20000;
     // longitudinal: engine, brakes, rolling resistance
     let fLong = 0;
-    if (v.throttle) fLong += (ENGINE_F / driven) * v.throttle * Math.max(0.25, 1 - Math.abs(v.speed) / 38);
+    if (v.throttle) fLong += (ENGINE_F / driven) * (v.enginePower ?? 1) * v.throttle * Math.max(0.25, 1 - Math.abs(v.speed) / 38);
     if (v.brake) fLong -= Math.sign(vLong) * Math.min(BRAKE_F / 4, Math.abs(vLong) * 6000);
     if (v.handbrake && !w.front) fLong -= Math.sign(vLong) * Math.min(BRAKE_F / 3, Math.abs(vLong) * 4000);
     fLong -= vLong * 55;                                  // rolling resistance in snow

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // Modules load in this order. Each exports init(game) and optionally update(game, dt).
 // A module that fails to load is skipped, so one broken file does not stop the game.
-const MODULES = ['world', 'weather', 'vehicle', 'player', 'tracks', 'camera', 'hud', 'wildlife', 'particles', 'audio'];
+const MODULES = ['world', 'weather', 'vehicle', 'player', 'tracks', 'survival', 'camera', 'hud', 'wildlife', 'particles', 'audio'];
 
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -48,7 +48,7 @@ addEventListener('resize', () => {
 
 for (const name of MODULES) {
   try {
-    const mod = await import(`./${name}.js`);
+    const mod = await import(`./${name}.js?v=${Date.now()}`); // cache-bust during development
     if (mod.init) await mod.init(game);
     game.modules.push({ name, mod });
   } catch (e) {
