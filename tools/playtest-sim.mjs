@@ -53,6 +53,9 @@ game.vehicle.speed = 5;
 game.player.onFoot = false;
 wildlife.update(game, 0.016);
 assert.equal(other.state, 'flee', 'nearby deer should flee from a moving vehicle');
+game.time += 0.13; wildlife.update(game, 0.13);
+assert.ok(Math.abs(other.group.rotation.y - Math.atan2(-other.dir.z, other.dir.x)) < 1e-8, 'animal nose should face its actual travel direction');
+assert.ok(other.legs.some(leg => Math.abs(leg.rotation.z) > 0.05), 'running gait should swing legs forward and back');
 const wolf = game.wildlife.animals.find(a => a.kind === 'wolf');
 game.weather = { daylight: 0 }; game.player.onFoot = true; game.player.position.copy(wolf.position).add(new THREE.Vector3(0, 0, 5));
 for (let i = 0; i < 360; i++) { game.time += 1 / 60; wildlife.update(game, 1 / 60); }
@@ -175,7 +178,12 @@ assert.equal(interactionGame.objective.phase, 'return', 'mission interaction sho
 console.log('PASS interaction priority: carcass loot and relay objective do not double-trigger');
 
 const vehicleSource = await readFile(new URL('../src/vehicle.js', import.meta.url), 'utf8');
-const vehiclePatched = vehicleSource.replace("from 'three'", `from '${new URL('../vendor/three.module.js', import.meta.url).href}'`);
+const pickupBytes = await readFile(new URL('../assets/models/pickup-truck-cc0.glb', import.meta.url));
+assert.equal(pickupBytes.toString('ascii', 0, 4), 'glTF', 'replacement truck should be a valid binary glTF');
+assert.equal(pickupBytes.readUInt32LE(4), 2, 'replacement truck should use glTF 2.0');
+const vehiclePatched = vehicleSource
+  .replace("from 'three'", `from '${new URL('../vendor/three.module.js', import.meta.url).href}'`)
+  .replace("import { GLTFLoader } from './loaders/GLTFLoader.js';", 'class GLTFLoader { load() {} }');
 const vehicleModule = await import(`data:text/javascript;base64,${Buffer.from(vehiclePatched).toString('base64')}`);
 const carKeys = new Set();
 const carGame = {

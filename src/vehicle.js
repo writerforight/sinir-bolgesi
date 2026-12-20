@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from './loaders/GLTFLoader.js';
 
 // Raycast-suspension vehicle: one rigid body, four spring-damper wheels with tyre friction.
 const MASS = 1300;
@@ -32,6 +33,36 @@ export function init(game) {
   const { scene, world } = game;
   const body = buildTruck();
   scene.add(body);
+  // Replace the rough blockout with a compact CC0 pickup as soon as its local GLB is ready.
+  // Physics remains on the same body group, so loading the art cannot disturb the simulation.
+  const loader = new GLTFLoader();
+  loader.load('./assets/models/pickup-truck-cc0.glb', ({ scene: pickup }) => {
+    const art = new THREE.Group();
+    art.rotation.y = Math.PI;    // reverse the source's +Z nose to match the game's -Z forward axis
+    art.scale.setScalar(2.35);   // 1.89 m source length -> about 4.45 m in the world
+    art.position.y = 0;          // centred source mesh sits over the suspension body
+    art.add(pickup);
+    pickup.traverse(o => {
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      o.receiveShadow = true;
+      if (o.material) { o.material.roughness = 0.72; o.material.metalness = 0.12; }
+    });
+    // Keep headlights and brake lamps from the imported mesh, while simulating the wheels separately.
+    body.clear();
+    body.add(art);
+    // The CC0 pickup carries its own wheel geometry. Keep simulated wheels hidden while its
+    // static art is active; suspension and steering remain fully simulated underneath.
+    for (const w of wheels) w.mesh.visible = false;
+    const head = new THREE.SpotLight('#ffe8c0', 40, 60, 0.55, 0.6, 1.4);
+    head.position.set(0, -0.25, -2.05);
+    head.target.position.set(0, -0.75, -12);
+    body.add(head, head.target);
+    const lamp = new THREE.MeshStandardMaterial({ color: '#fff6d8', emissive: '#ffe7a8', emissiveIntensity: 0.4 });
+    const tail = new THREE.MeshStandardMaterial({ color: '#ff3b2f', emissive: '#ff2010', emissiveIntensity: 0.4 });
+    body.userData.head = head; body.userData.lampMat = lamp; body.userData.tailMat = tail;
+    body.userData.exhaust = new THREE.Vector3(0.7, -0.55, 2.0);
+  }, undefined, error => console.error('Pickup GLB could not load; using built-in truck:', error));
 
   const wheels = MOUNTS.map(([x, y, z, front]) => {
     const mesh = buildWheel(x < 0);

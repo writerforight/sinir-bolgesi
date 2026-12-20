@@ -290,10 +290,16 @@ export function update(game, dt) {
   const sw = Math.sin(p.walkPhase) * (p.moving ? (p.running ? 0.9 : 0.55) : 0);
   const u = m.userData;
   u.legL.rotation.x = sw; u.legR.rotation.x = -sw;
-  u.armL.rotation.x = p.aiming ? -1.35 : -sw * 0.6 - 0.25;
-  u.armR.rotation.x = p.aiming ? -1.45 : sw * 0.6 - 0.35;
-  u.rifle.rotation.x = p.aiming ? -p.pitch * 0.9 : 0.5;
-  u.rifle.position.set(p.aiming ? 0.08 : 0.32, p.aiming ? 1.42 : 1.05, p.aiming ? -0.45 : -0.15);
+  // The rifle belongs to the chest rig; articulated forearms meet the stock and foregrip.
+  // Keep a low-ready pose while walking and bring it tight to the shoulder when aiming.
+  u.armL.rotation.x = (p.aiming ? 1.32 : 1.12) - sw * 0.12;
+  u.armR.rotation.x = (p.aiming ? 1.34 : 1.08) + sw * 0.12;
+  u.armL.rotation.z = -0.22;
+  u.armR.rotation.z = 0.22;
+  u.armL.userData.elbow.rotation.x = p.aiming ? -0.48 : -0.32;
+  u.armR.userData.elbow.rotation.x = p.aiming ? -0.52 : -0.38;
+  u.rifle.rotation.x = p.aiming ? p.pitch : 0.08;
+  u.rifle.position.set(0, 0.14, -0.24);
   u.torso.position.y = 1.15 + Math.abs(Math.sin(p.walkPhase)) * (p.moving ? 0.05 : 0);
   if (p.moving) {
     p.stepAcc += dt * rate / Math.PI;
@@ -331,8 +337,19 @@ function buildHunter() {
   };
   const legL = limb(0.22, 0.8, pants, true); legL.position.set(-0.15, 0.82, 0); g.add(legL);
   const legR = limb(0.22, 0.8, pants, true); legR.position.set(0.15, 0.82, 0); g.add(legR);
-  const armL = limb(0.17, 0.62, parka); armL.position.set(-0.4, 0.32, 0); torso.add(armL);
-  const armR = limb(0.17, 0.62, parka); armR.position.set(0.4, 0.32, 0); torso.add(armR);
+  const makeArm = side => {
+    const upper = new THREE.Group();
+    upper.position.set(side * 0.34, 0.27, -0.015);
+    const sleeve = cap(0.085, 0.29, parka, 7); sleeve.position.y = -0.17; upper.add(sleeve);
+    const elbow = new THREE.Group(); elbow.position.y = -0.31; upper.add(elbow);
+    const forearm = cap(0.078, 0.27, parka, 7); forearm.position.y = -0.16; elbow.add(forearm);
+    const mitten = new THREE.Mesh(new THREE.IcosahedronGeometry(0.095, 0), M('#323a43'));
+    mitten.position.set(0, -0.31, -0.015); mitten.castShadow = true; elbow.add(mitten);
+    upper.userData.elbow = elbow;
+    torso.add(upper);
+    return upper;
+  };
+  const armL = makeArm(-1), armR = makeArm(1);
 
   const rifle = new THREE.Group();
   const wood = M('#6b4528'), steel = M('#3a3d42', { metalness: 0.6, roughness: 0.4 });
@@ -340,7 +357,9 @@ function buildHunter() {
   const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.85, 6), steel); barrel.rotation.x = Math.PI / 2; barrel.position.set(0, 0.04, -0.45); rifle.add(barrel);
   const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.3, 6), steel); scope.rotation.x = Math.PI / 2; scope.position.set(0, 0.12, -0.1); rifle.add(scope);
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.04, -0.9); rifle.add(muzzle);
-  g.add(rifle);
+  rifle.position.set(0, 0.14, -0.24);
+  rifle.rotation.x = 0.08;
+  torso.add(rifle);
 
   g.userData = { torso, legL, legR, armL, armR, rifle, muzzle };
   return g;

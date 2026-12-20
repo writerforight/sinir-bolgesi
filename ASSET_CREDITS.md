@@ -1,0 +1,6 @@
+# Third-party assets
+
+- `assets/models/pickup-truck-cc0.glb` — “Low Poly Pickup Truck”, Mint, CC0 1.0. Downloaded from <https://cdn.mint.gg/owned-artifacts/cf2278381f79a221e4920b52d80e9d22a8519102bcdb75b13bd6db8ae8c2a966>. The source page lists 19,900 triangles, embedded textures, and CC0; attribution is not required.
+- `src/loaders/GLTFLoader.js` and `src/loaders/utils/BufferGeometryUtils.js` — Three.js r170 example modules, MIT license. Source: <https://github.com/mrdoob/three.js/tree/r170/examples/jsm>.
+
+The character, rifle, and wildlife silhouettes are still project-authored procedural meshes. The wildlife movement fix aligns their local +X facing axis with their travel direction and gives the legs a forward/back stride.

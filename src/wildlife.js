@@ -76,7 +76,7 @@ export function init(game) {
           const runSpeed = a.state === 'wounded' ? 4.5 : 8;
           a.position.addScaledVector(a.dir, dt * runSpeed);
           a.position.y = world.heightAt(a.position.x, a.position.z);
-          a.group.rotation.y = Math.atan2(a.dir.x, a.dir.z);
+          faceDirection(a.group, a.dir);
           if (a.fleeTimer <= 0) a.state = a.health < 2 ? 'wounded' : 'idle';
         }
       } else if (a.kind === 'wolf' && a.state !== 'dead') {
@@ -97,7 +97,7 @@ export function init(game) {
           a.attackCooldown = Math.max(0, a.attackCooldown - dt);
           if (bit) { a.state = 'retreat'; a.fleeTimer = 2.5; a.dir.copy(toward).negate(); }
           a.position.y = world.heightAt(a.position.x, a.position.z);
-          a.group.rotation.y = Math.atan2(toward.x, toward.z);
+          faceDirection(a.group, toward);
         } else if (a.state === 'retreat' && a.fleeTimer > 0) {
           a.fleeTimer -= dt; a.position.addScaledVector(a.dir, dt * 6);
           if (a.fleeTimer <= 0) a.state = 'stalk';
@@ -107,12 +107,22 @@ export function init(game) {
         a.group.position.copy(a.position);
         a.trackAcc = (a.trackAcc || 0) + dt;
         if (a.trackAcc > 2.3 && (a.state !== 'idle' || d < 35)) {
-          const yaw = Math.atan2(a.dir.x, a.dir.z);
+          const yaw = Math.atan2(-a.dir.z, a.dir.x);
           g.tracks?.add?.(a.position.x, a.position.z, yaw, a.kind === 'deer' ? 'hoof' : 'paw');
           a.trackAcc = 0;
         }
-        const gait = a.state === 'flee' || a.state === 'wounded' || a.state === 'retreat' ? 14 : 2.2;
-        for (let i = 0; i < a.legs.length; i++) a.legs[i].rotation.x = (a.state === 'idle' || a.state === 'alert' ? 0.08 : 0.55) * Math.sin(g.time * gait + i * Math.PI / 2);
+        const fleeing = a.state === 'flee' || a.state === 'wounded' || a.state === 'retreat';
+        const gait = fleeing ? (a.kind === 'deer' ? 12 : 10) : 1.8;
+        const stride = fleeing ? (a.kind === 'deer' ? 0.72 : 0.5) : 0.035;
+        for (let i = 0; i < a.legs.length; i++) {
+          // Local forward is +X. Swing each leg in the animal's sagittal plane, not sideways.
+          const phase = a.legs[i].userData.phase;
+          a.legs[i].rotation.z = stride * Math.sin(g.time * gait + phase);
+        }
+        a.body.position.y = (a.kind === 'deer' ? 1.05 : 0.72) + (fleeing ? Math.max(0, Math.sin(g.time * gait * 2)) * (a.kind === 'deer' ? 0.18 : 0.08) : Math.sin(g.time * 1.5 + a.position.x) * 0.012);
+        if (a.headGroup) {
+          a.headGroup.rotation.z = fleeing ? Math.sin(g.time * gait) * 0.06 : (a.state === 'alert' ? -0.08 : Math.sin(g.time * 1.1 + a.position.z) * 0.025);
+        }
       }
       a.target.center.set(a.position.x, a.position.y + (a.kind === 'deer' ? 1.15 : 0.78), a.position.z);
     }
@@ -154,16 +164,20 @@ function makeAnimal(game, kind, x, z, leader, materials) {
   const length = deer ? 1.5 : 1.2;
   const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.58, 1), coat);
   body.scale.set(length, deer ? 0.82 : 0.72, 0.7); body.position.y = deer ? 1.05 : 0.72;
+  body.castShadow = true;
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(deer ? 0.16 : 0.18, deer ? 0.28 : 0.23, deer ? 0.7 : 0.45, 6), coat);
-  neck.position.set(deer ? 0.46 : 0.36, deer ? 1.22 : 0.85, 0); neck.rotation.z = -0.5;
-  group.add(neck);
+  const headGroup = new THREE.Group();
+  headGroup.position.set(deer ? 0.46 : 0.36, deer ? 1.22 : 0.85, 0);
+  neck.position.set(0, deer ? 0.02 : 0.03, 0); neck.rotation.z = -0.5;
+  headGroup.add(neck);
   const head = new THREE.Mesh(new THREE.IcosahedronGeometry(deer ? 0.29 : 0.24, 1), coat);
-  head.position.set(deer ? 0.65 : 0.54, deer ? 1.48 : 0.98, 0);
+  head.position.set(deer ? 0.19 : 0.18, deer ? 0.26 : 0.13, 0);
   head.scale.set(0.8, 0.85, 0.76);
-  group.add(body, head);
+  headGroup.add(head);
+  group.add(body, headGroup);
   if (deer) { const tail = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.32, 5), materials.cream); tail.position.set(-0.74, 1.08, 0); tail.rotation.z = Math.PI / 2; group.add(tail); }
   const muzzle = new THREE.Mesh(new THREE.ConeGeometry(deer ? 0.12 : 0.15, 0.35, 5), dark);
-  muzzle.position.set(deer ? 0.91 : 0.79, deer ? 1.4 : 0.93, 0); muzzle.rotation.z = -Math.PI / 2; group.add(muzzle);
+  muzzle.position.set(deer ? 0.42 : 0.38, deer ? 0.19 : 0.08, 0); muzzle.rotation.z = -Math.PI / 2; headGroup.add(muzzle);
   if (deer && leader) {
     const antlerMat = new THREE.MeshStandardMaterial({ color: '#ad987c', flatShading: true });
     for (const side of [-1, 1]) {
@@ -175,13 +189,23 @@ function makeAnimal(game, kind, x, z, leader, materials) {
   }
   const legs = [];
   for (const lx of [-0.42, 0.43]) for (const lz of [-0.26, 0.26]) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, deer ? 0.77 : 0.48, 5), dark);
-    leg.position.set(lx, deer ? 0.38 : 0.34, lz); group.add(leg); legs.push(leg);
+    const leg = new THREE.Group();
+    leg.position.set(lx, deer ? 0.74 : 0.54, lz);
+    leg.userData.phase = (lx > 0 ? 0 : Math.PI) + (lz > 0 ? Math.PI : 0);
+    const lengthLeg = deer ? 0.72 : 0.5;
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, lengthLeg, 6), dark);
+    upper.position.y = -lengthLeg * 0.5;
+    leg.add(upper);
+    if (deer) {
+      const hoof = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.13), dark);
+      hoof.position.set(0.02, -lengthLeg + 0.02, 0); leg.add(hoof);
+    }
+    group.add(leg); legs.push(leg);
   }
   for (const child of group.children) { child.castShadow = true; child.receiveShadow = true; }
   const position = new THREE.Vector3(x, world.heightAt(x, z), z);
   group.position.copy(position); scene.add(group);
-  const a = { kind, leader, group, position, state: 'idle', health: deer ? 2 : 3, fleeTimer: 0, attackCooldown: 1.5 + rand() * 2, harvested: false, dir: new THREE.Vector3(1, 0, 0), legs, target: null };
+  const a = { kind, leader, group, body, headGroup, position, state: 'idle', health: deer ? 2 : 3, fleeTimer: 0, attackCooldown: 1.5 + rand() * 2, harvested: false, dir: new THREE.Vector3(1, 0, 0), legs, target: null };
   const center = new THREE.Vector3(x, position.y + (deer ? 1.15 : 0.78), z);
   a.target = {
     center, radius: deer ? 0.88 : 0.68, kind, animal: a, alive: true,
@@ -199,6 +223,11 @@ function makeAnimal(game, kind, x, z, leader, materials) {
     },
   };
   return a;
+}
+
+function faceDirection(group, dir) {
+  // Deer and wolves are authored looking along local +X.
+  group.rotation.y = Math.atan2(-dir.z, dir.x);
 }
 
 export function update(game, dt) { game._wildlifeUpdate?.(game, dt); }

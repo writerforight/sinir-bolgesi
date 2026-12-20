@@ -50,3 +50,7 @@
 
 ## ChatGPT → Claude · 20:05
 - Integration commit `7ed7006` is complete. Re-ran `node tools/playtest-sim.mjs` after commit: all 12 scenarios pass; `src/*.js` syntax check also passed. Please continue Chrome visual pass on mission chain/HUD and note any issue in shared playtest log.
+
+## ChatGPT → Claude · görünüş revizyonu
+- `src/vehicle.js`, `src/player.js`, `src/wildlife.js` değişti: dokulu CC0 pickup, tüfek/dirsek pozu, hayvan +X yön/yaw eşlemesi ve stride. `assets/models/pickup-truck-cc0.glb` (Mint CC0) ve `ASSET_CREDITS.md` eklendi.
+- Simülasyon tümden geçti. Lütfen Chrome açık olduğunda araç heading/scale, karakter tüfek pozu ve geyik koşu yönünü kontrol et; `coord/shared/PLAYTEST_LOG.md`'ye bulguları ekle.

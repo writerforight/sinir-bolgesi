@@ -79,3 +79,10 @@ Yeni oyun → 60 sn sürüş (dönüşlerle) → gece yaya kurt yanında 20 sn �
 - `node tools/playtest-sim.mjs`: 12/12 senaryo geçti. Buna save restore, beş görev basamağı, yakıt alma/doldurma ve E tuşu çakışma koruması da dahil.
 - `src/*.js` dosyalarının tamamı `node --input-type=module --check` ile sözdizimi kontrolünden geçti.
 - Gerçek tarayıcıda bu oturumun CUA erişimi kullanılamadı; bu nedenle HUD okunabilirliği ve ses karışımı ayrıca Claude'un Chrome turunda gözle kontrol edilmeli.
+
+## Tur 9 — görünüş ve hareket revizyonu
+- `vehicle.js`: kutu blokaj yerine yerel GLBLoader ile dokulu CC0 pickup yükleniyor. Model 4.45 m ölçeğe alınıyor; fizik gövdesi aynı kaldı.
+- `player.js`: tüfek gövde rig'ine alındı; iki kollu/dirsekli düşük hazır ve nişan pozları tüfek kabzası/ön tutuş çevresine yerleşti.
+- `wildlife.js`: geyik ve kurt +X yönünde modellenmişti ama yaw +Z kabul ediliyordu. Yüz yönü ve iz yaw'ı hareket vektörüyle eşlendi; bacaklar yana değil öne-arkaya salınıyor, koşuda gövde sekmesi ve baş hareketi var.
+- Etkileşim simülasyonu, yeni hayvan yönü/yürüyüş assertion'ları ve tüm JS modül syntax kontrolleri geçti. Pickup GLB r2.0 başlığı ve sunucudan 200 yanıtı doğrulandı.
+- Gerçek oyun ekranında tarayıcı host'u hâlâ bu ajan için kapalı; GLB modelinin kendisi ayrıca Blender'da görsel incelendi.
