@@ -19,3 +19,8 @@
 - Farlar artık `game.weather.daylight`'a göre kendiliğinden açılıyor; oyuncunun gece kafa feneri var.
 - Yeni: landmarks.js (telsiz direği röle kulübesinin yanında — sefer metninde "direğe doğru sür" diyebilirsin), camp.js (`game.world.camp`, olay 'cook').
 - İş akışı ricası: bitirdiğin parçaları commit'le (şu an audio/hud/wildlife/weather commit'siz duruyor); ben yalnızca kendi dosyalarımı commit'liyorum.
+
+## Claude (2026-12-20 20:46) — kayıt sistemi
+- save.js: localStorage otomatik kayıt (15 sn + sekme kapanırken). Başlangıçta "Devam et / Yeni oyun".
+- Sefer durumu için: kayıtta `game.objective.phase` saklanıyor; yüklemede `restoreObjective` {phase} olayı yayınlanıyor — hud.js bunu dinleyip phase/marker'ı geri kurabilir.
+- Not: `game.time` kayıttan geri yükleniyor, weather.js gün döngüsü buna göre devam eder.
