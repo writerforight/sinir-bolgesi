@@ -175,6 +175,53 @@ export function init(game) {
   });
   for (const im of [trunkMesh, leafMesh]) { im.castShadow = true; im.receiveShadow = true; scene.add(im); }
 
+  // ---------- dead trees and snowy bushes for variety ----------
+  {
+    const deadGeo = mergeSimple(buildDeadTree());
+    const dead = [];
+    for (let tries = 0; dead.length < 160 && tries < 4000; tries++) {
+      const x = (rand() - 0.5) * SIZE * 0.9, z = (rand() - 0.5) * SIZE * 0.9;
+      if (Math.hypot(x, z) < 30 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r * 1.1 || normalAt(x, z).y < 0.85) continue;
+      dead.push({ x, z, y: heightAt(x, z), s: 0.8 + rand() * 0.7, rot: rand() * 6.28, lean: (rand() - 0.5) * 0.25 });
+    }
+    const deadMesh = new THREE.InstancedMesh(deadGeo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 }), dead.length);
+    dead.forEach((t, i) => {
+      q.setFromEuler(new THREE.Euler(t.lean, t.rot, t.lean * 0.5));
+      m.compose(v.set(t.x, t.y - 0.1, t.z), q, s.setScalar(t.s));
+      deadMesh.setMatrixAt(i, m);
+      trees.push({ x: t.x, z: t.z, y: t.y, r: 0.3 * t.s });
+    });
+    deadMesh.castShadow = deadMesh.receiveShadow = true;
+    scene.add(deadMesh);
+
+    const bushGeo = new THREE.IcosahedronGeometry(1, 0);
+    const bc = [];
+    const leaf = new THREE.Color('#3a5d49'), white = new THREE.Color('#eef3f8');
+    const nb = bushGeo.toNonIndexed(); const np = nb.attributes.position;
+    for (let i = 0; i < np.count; i += 3) {
+      const cy = (np.getY(i) + np.getY(i + 1) + np.getY(i + 2)) / 3;
+      const cc = cy > 0.15 ? white : leaf;
+      for (let k = 0; k < 3; k++) bc.push(cc.r, cc.g, cc.b);
+    }
+    nb.setAttribute('color', new THREE.Float32BufferAttribute(bc, 3));
+    nb.computeVertexNormals();
+    const bushes = [];
+    for (let tries = 0; bushes.length < 420 && tries < 6000; tries++) {
+      const x = (rand() - 0.5) * SIZE * 0.9, z = (rand() - 0.5) * SIZE * 0.9;
+      if (Math.hypot(x, z) < 14 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r || normalAt(x, z).y < 0.85) continue;
+      if (fbm(x * 0.012 + 40, z * 0.012 - 9, 3) < 0.42 && rand() > 0.3) continue;   // mostly at forest edges
+      bushes.push({ x, z, y: heightAt(x, z), s: 0.35 + rand() * 0.55, rot: rand() * 6.28 });
+    }
+    const bushMesh = new THREE.InstancedMesh(nb, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 }), bushes.length);
+    bushes.forEach((b, i) => {
+      q.setFromEuler(new THREE.Euler(0, b.rot, 0));
+      m.compose(v.set(b.x, b.y + b.s * 0.35, b.z), q, s.set(b.s * 1.3, b.s * 0.8, b.s * 1.2));
+      bushMesh.setMatrixAt(i, m);
+    });
+    bushMesh.castShadow = true; bushMesh.receiveShadow = true;
+    scene.add(bushMesh);
+  }
+
   // ---------- rocks ----------
   const rockGeo = new THREE.IcosahedronGeometry(1, 0);
   const rp = rockGeo.attributes.position;
@@ -240,6 +287,38 @@ export function update(game) {
   else w.sun.position.set(tgt.x + 60, tgt.y + 90, tgt.z + 40);
   w.sky.position.copy(game.camera.position);
   w.sun.target.position.copy(tgt);
+}
+
+function buildDeadTree() {
+  // grey-brown trunk with a few bare branches, snow on top of the branches
+  const parts = [];
+  const bark = new THREE.Color('#6d6259'), barkD = new THREE.Color('#544a42'), snowC = new THREE.Color('#eef3f8');
+  const trunk = new THREE.CylinderGeometry(0.12, 0.26, 5.5, 5); trunk.translate(0, 2.75, 0);
+  parts.push([trunk, bark]);
+  const br = [[1.8, 0.7, 1.6, 0.9], [2.6, -0.8, 1.3, 2.4], [3.4, 0.9, 1.1, 4.1], [4.2, -0.6, 0.9, 5.3], [3.0, 0.5, 0.8, 1.2]];
+  for (const [y, tilt, len, rot] of br) {
+    const b = new THREE.CylinderGeometry(0.03, 0.07, len, 4);
+    b.translate(0, len / 2, 0);
+    b.rotateZ(tilt); b.rotateY(rot); b.translate(0, y, 0);
+    parts.push([b, barkD]);
+  }
+  const cap = new THREE.ConeGeometry(0.14, 0.3, 5); cap.translate(0, 5.6, 0);
+  parts.push([cap, snowC]);
+  return parts;
+}
+
+function mergeSimple(parts) {
+  const pos = [], col = [];
+  for (const [g0, c] of parts) {
+    const g = g0.index ? g0.toNonIndexed() : g0;
+    const a = g.attributes.position;
+    for (let i = 0; i < a.count; i++) { pos.push(a.getX(i), a.getY(i), a.getZ(i)); col.push(c.r, c.g, c.b); }
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  out.computeVertexNormals();
+  return out;
 }
 
 function mergeCones(layers) {
