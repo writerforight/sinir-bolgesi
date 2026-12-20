@@ -148,7 +148,7 @@ function step(game, v, world, h) {
     const wheelSide = new THREE.Vector3().crossVectors(_n, wheelFwd).normalize().negate();
 
     const vLong = _v.dot(wheelFwd), vLat = _v.dot(wheelSide);
-    const grip = world.onIce?.(w.worldPos.x, w.worldPos.z) ? 0.22 : 1;
+    const grip = (world.onIce?.(w.worldPos.x, w.worldPos.z) ? 0.22 : 1) * (game.weather?.rutGrip ?? 1);
     w.onIce = grip < 1;
     const maxGrip = MU * grip * susp * (v.handbrake && !w.front ? 0.45 : 1);
 

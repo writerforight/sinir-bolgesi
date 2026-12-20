@@ -72,6 +72,7 @@ export function init(game) {
 
   addEventListener('keydown', e => {
     if (e.code !== 'KeyE' || !game.started || !game.player?.onFoot) return;
+    if (game.interactHandled === game.time) return;
     if (game.player.position.distanceTo(CAMP) > 3.2) return;
     game.interactHandled = game.time;
     const inv = game.inventory;

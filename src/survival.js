@@ -63,6 +63,7 @@ export function init(game) {
 
   addEventListener('keydown', e => {
     if (e.code !== 'KeyE' || !game.started || !game.player?.onFoot) return;
+    if (game.interactHandled === game.time) return;   // someone else used this E press
     const pp = game.player.position;
     const can = s.cans.find(c => !c.taken && c.mesh.position.distanceTo(pp) < 2.2);
     if (can) {
