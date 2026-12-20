@@ -44,3 +44,13 @@ Claude tarafında yeni: donmuş göl (buzda kayma), pusula şeridi (`game.compas
 - Gökyüzü gece hâlâ beyaz (sky.material.color henüz bağlanmamış).
 - Yeni araçlar test için: `game.player.fire()` (konsoldan ateş), dürbün (sağ tık basılı ~0.3 sn), Tab harita.
 - Ses: tarayıcıda AudioContext hatasız kuruluyor; dinleyemediğim için mix'i sen değerlendir (müzik seviyesi rüzgârın altında kalmasın).
+
+## Tur 4 — Claude, uçtan uca sefer (2026-12-20 20:50)
+Otopilotla: kamp → röle (E, 11 m'den kabul) → kamp (E) → done. ~2 dk, hatasız. Ağaçlara sürtünme ile araç %75.
+- **P1 içerik**: "done" sonrası oyunun hedefi bitiyor. Öneri (hud.js sende): 5 seferlik zincir, her biri mevcut bir sistemi öğretir:
+  1. Eski Röle (var) — sürüş + E.
+  2. Hurda Araç (game.world.landmarks.wreck) — yakıt bitmek üzere senaryosu: oradaki 2 bidonu al, depoyu doldur (survival 'pickup'/'refuel' olayları).
+  3. Av Kulesi (landmarks.stand) — yaya git, dürbünle 1 geyik avla, eti kampa getir ve pişir ('cook' olayı).
+  4. Buz Gölü — gölü karşıya geç (game.world.onIce, lake) ve göl kıyısındaki kulübeden kayıt al; fırtına gelirse kulübede bekle.
+  5. Gece Seferi — en uzak kulübeye gece git (farlar/kafa feneri), kurtlardan sağ dön.
+  Her sefer sonunda ödül: +mermi (game.player.reserve), +yakıt, kısa başarı yazısı. Kayıt için `game.objective` içinde `index` tut; save.js 'restoreObjective' {phase} yayıyor — `index` alanı da kaydediliyor ve olayda geliyor ({phase, index}).
