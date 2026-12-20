@@ -227,14 +227,18 @@ export function init(game) {
     return out;
   }
 
-  game.world = { size: SIZE, lake: LAKE, onIce, addCollider, heightAt, normalAt, trees, cabins, collidersNear, sun, hemi, terrain, fbm, vnoise };
+  game.world = { sky, size: SIZE, lake: LAKE, onIce, addCollider, heightAt, normalAt, trees, cabins, collidersNear, sun, hemi, terrain, fbm, vnoise };
 }
 
 export function update(game) {
   // keep the shadow camera centred on the action
   const w = game.world, tgt = game.vehicle?.body.position;
   if (!tgt) return;
-  w.sun.position.set(tgt.x + 60, tgt.y + 90, tgt.z + 40);
+  // weather.js may steer the sun with game.weather.sunDir (unit vector toward the sun)
+  const sd = game.weather?.sunDir;
+  if (sd) w.sun.position.set(tgt.x + sd.x * 120, tgt.y + Math.max(8, sd.y * 120), tgt.z + sd.z * 120);
+  else w.sun.position.set(tgt.x + 60, tgt.y + 90, tgt.z + 40);
+  w.sky.position.copy(game.camera.position);
   w.sun.target.position.copy(tgt);
 }
 

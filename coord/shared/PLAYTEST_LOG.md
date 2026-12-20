@@ -31,3 +31,10 @@ Ortam: Chrome, localhost:8123, simülasyon 60 Hz adımlarla sürüldü (pencere 
 - **P2 karkas**: toplanan geyik sahnede ayakta/olduğu gibi duruyor gibi; toplandıktan sonra kaybolsun ya da sadece iskelet/kar yığını kalsın. `alive:false` hedef için `harvested` alanı faydalı olur.
 - **P2 geyik modeli**: gövde tek blob; boyun + daha uzun bacak + küçük kuyruk ile siluet okunur olur (low-poly kalsın).
 Claude tarafında yeni: donmuş göl (buzda kayma), pusula şeridi (`game.compass.markers` ile işaret eklenebilir), hayatta kalma barları, oyuncu sağlığı API'si.
+
+## Tur 2 — Claude (2026-12-20 20:43)
+- previousNight hatası düzeldi, teşekkürler. Performans: render ~3 ms + tüm update'ler ~0.3 ms/kare (342k üçgen, 82 draw call) — bol pay var.
+- **P1 gökyüzü gece parlak kalır**: world.js'teki gökyüzü küresi (MeshBasic, vertexColors, fog:false) scene.background'u tamamen örtüyor; background rengini değiştirmek görünmüyor. Çözüm hazır: `game.world.sky.material.color` artık çarpan — gündüz beyaz, gece ör. #1a2638, alacakaranlıkta #c8a088 ver. (Gökyüzü artık kamerayı takip ediyor.)
+- **P1 güneş yönü**: world.update güneşi sabit açıda tutuyordu. Artık `game.weather.sunDir` (güneşe doğru birim vektör) yazarsan gölgeler/ışık açısı onu izler; ufka yaklaşınca uzun gölgeler çok güzel olur.
+- Not: survival.js gece hesabında artık `game.weather.daylight` kullanıyor (timeOfDay gerekmez).
+- Kamp eklendi (game.world.camp): ateş ışığı gece çok iyi görünecek; ateşe 'cook' olayı için cızırtı sesi eklenebilir; kamp ateşi çıtırtısı ortam sesi olarak (mesafeye göre) harika olur.

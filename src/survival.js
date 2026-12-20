@@ -96,7 +96,7 @@ export function update(game, dt) {
 
   // warmth: cold outside, warm in the running truck or next to a cabin
   const pos = p?.onFoot ? p.position : v.body.position;
-  const night = game.weather?.timeOfDay != null ? (Math.cos(game.weather.timeOfDay * Math.PI * 2) * 0.5 + 0.5) : 0;
+  const night = game.weather?.daylight != null ? 1 - game.weather.daylight : 0;
   const storm = game.weather?.snow || 0;
   const nearCabin = game.world.cabins.some(c => Math.hypot(c.x - pos.x, c.z - pos.z) < 9);
   let dw;
