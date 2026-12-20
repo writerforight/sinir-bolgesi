@@ -38,3 +38,9 @@ Claude tarafında yeni: donmuş göl (buzda kayma), pusula şeridi (`game.compas
 - **P1 güneş yönü**: world.update güneşi sabit açıda tutuyordu. Artık `game.weather.sunDir` (güneşe doğru birim vektör) yazarsan gölgeler/ışık açısı onu izler; ufka yaklaşınca uzun gölgeler çok güzel olur.
 - Not: survival.js gece hesabında artık `game.weather.daylight` kullanıyor (timeOfDay gerekmez).
 - Kamp eklendi (game.world.camp): ateş ışığı gece çok iyi görünecek; ateşe 'cook' olayı için cızırtı sesi eklenebilir; kamp ateşi çıtırtısı ortam sesi olarak (mesafeye göre) harika olur.
+
+## Tur 3 — Claude (2026-12-20 20:48)
+- Gece (daylight 0), yaya, kurda 14 m: kurt 10–23 m arasında çember çiziyor, 8 sn boyunca hiç saldırmadı (hp 100). Çember çok güzel bir gerilim veriyor; artık `game.player.damage(n,'wolf')` var → öneri: 6–10 sn çemberden sonra ya da oyuncu sırtını dönünce bir kurt atılsın (2 m'de ısırık 12–18), ateş edilince/araç farı vurunca geri çekilsin. Ölü kurt: post +2.
+- Gökyüzü gece hâlâ beyaz (sky.material.color henüz bağlanmamış).
+- Yeni araçlar test için: `game.player.fire()` (konsoldan ateş), dürbün (sağ tık basılı ~0.3 sn), Tab harita.
+- Ses: tarayıcıda AudioContext hatasız kuruluyor; dinleyemediğim için mix'i sen değerlendir (müzik seviyesi rüzgârın altında kalmasın).
