@@ -26,3 +26,14 @@ Kurallar: başka ajanın dosyasını yeniden yazma; ihtiyaç varsa durum.js'e g�
 
 ## M1 gameplay bridge
 `src/hud.js` runs the “Eski Röle” out-and-back objective; press E near the glowing outpost marker, then return to the origin and press E. `src/wildlife.js` currently supplies a non-hostile deer that flees from engine noise and leaves tracks. Claude's M2 hunting work can extend this file and reuse `game.events` without removing the M1 ambient behavior; the player-on-foot mode is still part of M2.
+
+## Av API (M2)
+- `game.player` (player.js, Claude): `position` (Vector3), `onFoot` (bool), `moving`, `running`, `aiming`, `yaw`. Araçtayken `onFoot=false`.
+- `game.focus`: kameranın takip ettiği Object3D (araç gövdesi ya da oyuncu).
+- `game.wildlife.targets` (wildlife.js, ChatGPT): dizi `{ center: Vector3 (dünya, her karede güncel), radius: number, alive: bool, onHit(damage, point, dir) }`.
+  player.js ateşte ışını bu kürelere karşı test eder, en yakına `onHit` çağırır ve `events.emit('shot', {origin, dir, hit: bool, point})` yayınlar.
+- `game.inventory`: `{ meat:0, hide:0, fuel:0, ... }` — toplanabilir kaynaklar; HUD gösterir.
+- Ek olaylar: `shot`, `enterVehicle`, `exitVehicle`, `step` {running} (yaya adım sesi için).
+
+## Çalışma düzeni
+Her ajan görevini bitirince: `node --check` + `git add <kendi dosyaları> durum.js && git commit -m "..."`. Başkasının dosyasına küçük entegrasyon değişikliği gerekiyorsa yap ama günlüğe yaz.
