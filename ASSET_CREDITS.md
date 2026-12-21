@@ -10,3 +10,4 @@ The character, rifle, and wildlife silhouettes are still project-authored proced
 - `assets/guns/*.glb` — “CC0 Flat Guns West” by Pichuliru, CC0 1.0. Source: <https://opengameart.org/content/cc0-flat-guns-west>.
 - `assets/sfx/{rifle,shotgun,pistol,assault}.ogg` — cut from “The Free Firearm Sound Library” (Prepared SFX Library: Tikka, Mossberg, Walther PPQ, AK-47), CC0 1.0. Source: <https://opengameart.org/content/the-free-firearm-sound-library>.
 - `assets/sfx/{reload_rifle,reload_pistol,pump}.ogg` — “Gun reload sounds” by SpringySpringo, CC0 1.0. Source: <https://opengameart.org/content/gun-reload-sounds>.
+- `assets/cars/*` — Kenney “Car Kit” 3.1, CC0 1.0 (www.kenney.nl). Source mirror: <https://opengameart.org/content/car-kit>.

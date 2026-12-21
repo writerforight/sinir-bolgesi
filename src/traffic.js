@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { loadCars, makeCar } from './carAssets.js';
 
 // Life on the roads: abandoned cars along the verge, two survivors' vehicles driving the loop,
 // and a helicopter that sweeps over the valley now and then (searchlight after dark).
@@ -7,35 +8,39 @@ const _v = new THREE.Vector3(), _t = new THREE.Vector3();
 export async function init(game) {
   let build = null;
   try { build = (await import('./vehicleModels.js?v=' + Date.now())).buildVehicle; } catch { return; }
+  const cars = await loadCars();
+  // Kenney models where we have them; the procedural ones only as a fallback (and the helicopter)
+  const vehicle = (kind, opts) => makeCar(cars, { wreck_sedan: 'sedan', bus: 'truck', snowcat: 'suv' }[kind] || kind, { ...opts, wreck: kind.startsWith('wreck') }) || build(kind);
   const w = game.world, pts = w.road.points, N = pts.length;
   const T = game.traffic = { parked: [], movers: [], heli: null };
 
   // --- abandoned / parked vehicles on the verge ---
-  const kinds = ['wreck_sedan', 'sedan', 'van', 'bus', 'wreck_sedan', 'snowcat', 'sedan', 'wreck_sedan', 'van'];
+  const kinds = ['wreck_sedan', 'sedan', 'van', 'truck', 'wreck_sedan', 'ambulance', 'suv', 'wreck_sedan', 'delivery', 'firetruck', 'wreck_sedan'];
   kinds.forEach((kind, k) => {
     const i = Math.floor((k + 0.5) / kinds.length * N + 7) % N;
     const q = pts[i], qn = pts[(i + 2) % N];
     const t = _t.set(qn.x - q.x, 0, qn.z - q.z).normalize();
-    const side = k % 2 ? 1 : -1, off = kind === 'bus' ? 6 : 4.6;
+    const big = ['truck', 'firetruck', 'delivery'].includes(kind);
+    const side = k % 2 ? 1 : -1, off = big ? 6 : 4.6;
     const x = q.x - t.z * off * side, z = q.z + t.x * off * side;
-    const car = build(kind);
+    const car = vehicle(kind);
     car.position.set(x, w.heightAt(x, z) - (kind.startsWith('wreck') ? 0.25 : 0.05), z);
     car.rotation.y = Math.atan2(-t.x, -t.z) + (kind.startsWith('wreck') ? (Math.random() - 0.5) * 1.2 : (Math.random() - 0.5) * 0.2);
     car.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     car.userData.static = true;
     game.scene.add(car);
-    const len = kind === 'bus' ? 4.5 : 2;
-    for (const s of kind === 'bus' ? [-1, 0, 1] : [0]) {
+    const len = big ? 3.5 : 2;
+    for (const s of big ? [-1, 0, 1] : [0]) {
       const cx = x + Math.sin(car.rotation.y) * -len * s * 0.8, cz = z + Math.cos(car.rotation.y) * -len * s * 0.8;
-      w.addCollider({ x: cx, z: cz, y: car.position.y, r: kind === 'bus' ? 1.8 : 1.6 });
+      w.addCollider({ x: cx, z: cz, y: car.position.y, r: big ? 1.8 : 1.6 });
     }
     T.parked.push(car);
-    if (kind === 'bus') (w.pois ||= []).push({ x, z, label: 'otobüs' });
+    if (kind === 'firetruck') (w.pois ||= []).push({ x, z, label: 'itfaiye aracı' });
   });
 
   // --- two vehicles driving the loop (opposite directions, right-hand lane) ---
-  [['snowcat', 0, 1, 7], ['van', Math.floor(N / 2), -1, 10]].forEach(([kind, start, dir, speed]) => {
-    const car = build(kind);
+  [['suv', 0, 1, 7], ['van', Math.floor(N / 2), -1, 10]].forEach(([kind, start, dir, speed]) => {
+    const car = vehicle(kind, { tint: kind === 'suv' ? '#8f9a86' : '#b5aea2' });
     car.traverse(o => { if (o.isMesh) o.castShadow = true; });
     // headlight glow cones (cheap: additive meshes instead of real lights)
     const cone = new THREE.Mesh(new THREE.ConeGeometry(2.4, 14, 10, 1, true), new THREE.MeshBasicMaterial({ color: '#ffe2a8', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
@@ -87,7 +92,7 @@ export function update(game, dt) {
     // pitch with the slope
     const ahead2 = w.heightAt(x + _t.x * 2, z + _t.z * 2) - w.heightAt(x - _t.x * 2, z - _t.z * 2);
     car.rotation.x = Math.atan2(ahead2, 4) * 0.8;
-    for (const wh of car.userData.wheels || []) wh.rotation.x -= m.cur * dt / 0.4;
+    for (const wh of car.userData.wheels || []) wh.rotation.x += m.cur * dt / 0.4;
     m.cone.material.opacity = night ? 0.07 : 0;
     // keep the player's truck from passing through it
     const vb = game.vehicle.body.position, dx = vb.x - x, dz = vb.z - z, dd = Math.hypot(dx, dz);
