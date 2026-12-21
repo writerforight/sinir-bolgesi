@@ -138,6 +138,7 @@ function toggleVehicle(game) {
 
 const RELOAD_TIME = 1.8;
 function reload(p, game) {
+  if (game?.weapons) return game.weapons.reload();
   if (p.reloading > 0 || p.ammo === MAG || p.reserve <= 0) return;
   p.reloading = RELOAD_TIME;
   p.reloadStage = 0;
@@ -145,6 +146,7 @@ function reload(p, game) {
 }
 
 function fire(game) {
+  if (game.weapons) return game.weapons.fire();
   const p = game.player;
   if (p.cooldown > 0 || p.reloading > 0) return;
   if (p.ammo <= 0) { reload(p, game); return; }
@@ -221,9 +223,10 @@ export function update(game, dt) {
   if (p.tracer.material.opacity > 0) p.tracer.material.opacity = Math.max(0, p.tracer.material.opacity - dt * 6);
   if (p.reloading > 0) {
     p.reloading -= dt;
-    if (p.reloadStage === 0 && p.reloading < RELOAD_TIME * 0.45) { p.reloadStage = 1; game.events.emit('reload', { stage: 'in' }); }
-    if (p.reloadStage === 1 && p.reloading < RELOAD_TIME * 0.15) { p.reloadStage = 2; game.events.emit('reload', { stage: 'bolt' }); }
-    if (p.reloading <= 0) { const n = Math.min(MAG - p.ammo, p.reserve); p.ammo += n; p.reserve -= n; p.reloading = 0; }
+    if (game.weapons) { if (p.reloading <= 0) p.reloading = 0; }
+    else if (p.reloadStage === 0 && p.reloading < RELOAD_TIME * 0.45) { p.reloadStage = 1; game.events.emit('reload', { stage: 'in' }); }
+    if (!game.weapons && p.reloadStage === 1 && p.reloading < RELOAD_TIME * 0.15) { p.reloadStage = 2; game.events.emit('reload', { stage: 'bolt' }); }
+    if (!game.weapons && p.reloading <= 0) { const n = Math.min(MAG - p.ammo, p.reserve); p.ammo += n; p.reserve -= n; p.reloading = 0; }
   }
 
   // health: slow regen, hurt overlay, black-out and wake up in the truck
@@ -344,7 +347,7 @@ function animateBody(p, dt) {
   u.torso.rotation.y = -Math.sin(p.walkPhase) * amp * 0.12;
 
   // arms + rifle: low ready / shouldered aim / reload (left hand drops to the belt pouch)
-  const rl = p.reloading > 0 ? Math.sin((1 - p.reloading / RELOAD_TIME) * Math.PI) : 0;
+  const rl = p.reloading > 0 ? Math.sin((1 - p.reloading / (p.reloadTotal || RELOAD_TIME)) * Math.PI) : 0;
   u.armL.rotation.x = (p.aiming ? 1.32 : 1.12) - sw * 0.12 - rl * 1.0;
   u.armR.rotation.x = (p.aiming ? 1.34 : 1.08) + sw * 0.12 - p.kick * 0.25;
   u.armL.rotation.z = -0.22 - rl * 0.25;
@@ -371,7 +374,7 @@ function animateViewmodel(p, game, dt) {
   const amp = p.moving ? (p.running ? 1 : 0.5) : 0;
   const bobX = Math.sin(p.walkPhase * 0.5) * 0.025 * amp * (1 - a * 0.8);
   const bobY = -Math.abs(Math.cos(p.walkPhase * 0.5)) * 0.02 * amp * (1 - a * 0.8) + Math.sin(p.breath) * 0.003;
-  const rl = p.reloading > 0 ? Math.sin((1 - p.reloading / RELOAD_TIME) * Math.PI) : 0;
+  const rl = p.reloading > 0 ? Math.sin((1 - p.reloading / (p.reloadTotal || RELOAD_TIME)) * Math.PI) : 0;
   // hip position (right, low) → aim position (centred under the eye)
   vm.position.set(
     THREE.MathUtils.lerp(0.22, 0, a) + bobX + swayV.x,

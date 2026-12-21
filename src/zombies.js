@@ -16,7 +16,7 @@ export function init(game) {
   game.zombies = { list, targets, noise: null };
 
   // gunshots carry far: every zombie within 90 m comes to look
-  game.events.on('shot', e => { game.zombies.noise = { pos: e.origin.clone(), t: game.time }; });
+  game.events.on('shot', e => { if (e.silent || e.quiet) return; game.zombies.noise = { pos: e.origin.clone(), t: game.time }; });
 }
 
 function makeZombie(game, i) {
@@ -79,8 +79,8 @@ function makeZombie(game, i) {
     rnd,
   };
   const head0 = new THREE.Vector3(), body0 = new THREE.Vector3();
-  z.headTarget = { center: head0, radius: 0.24 * s, kind: 'zombie', alive: false, onHit: (d, p, dir) => hit(game, z, 3, dir, true) };
-  z.bodyTarget = { center: body0, radius: 0.42 * s, kind: 'zombie', alive: false, onHit: (d, p, dir) => hit(game, z, 1, dir, false) };
+  z.headTarget = { center: head0, radius: 0.24 * s, kind: 'zombie', alive: false, onHit: (d, p, dir) => hit(game, z, 3 * d, dir, true) };
+  z.bodyTarget = { center: body0, radius: 0.42 * s, kind: 'zombie', alive: false, onHit: (d, p, dir) => hit(game, z, d, dir, false) };
   return z;
 }
 

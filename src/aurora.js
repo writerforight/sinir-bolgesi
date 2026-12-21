@@ -42,7 +42,7 @@ export function init(game) {
   const meshes = [];
   for (let i = 0; i < STRIP_COUNT; i++) {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 64, 1), material);
-    mesh.scale.set(600 - i * 24, 120 + (i % 2) * 16, 1);
+    mesh.scale.set(700 - i * 40, 190 + (i % 2) * 30, 1);
     mesh.rotation.y = Math.PI;
     mesh.position.set((i - 1.5) * 22, 185 + (i % 2) * 30, -500 - (i % 2) * 12);
     mesh.frustumCulled = false;
@@ -60,12 +60,13 @@ export function update(game, dt) {
   const visibility = (1 - daylight) * (1 - storm);
   state.material.uniforms.uTime.value = game.time || 0;
   state.material.uniforms.uOpacity.value = visibility * BASE_OPACITY;
-  for (const mesh of state.meshes) {
+  state.meshes.forEach((mesh, i) => {
+    // high above the northern ridges, layered curtains, following the camera like the sky does
     mesh.visible = visibility > 0.001;
-    mesh.position.x = game.camera.position.x;
-    mesh.position.z = game.camera.position.z - 500;
-    mesh.position.y = game.camera.position.y + 120;
-  }
+    mesh.position.x = game.camera.position.x + (i - 1.5) * 70;
+    mesh.position.z = game.camera.position.z - 520 - i * 25;
+    mesh.position.y = game.camera.position.y + 250 + (i % 2) * 45;
+  });
   if (state.baseHemi && game.world?.hemi?.color) {
     game.world.hemi.color.copy(state.baseHemi).lerp(new THREE.Color('#70ffbd'), visibility * 0.15);
   }
