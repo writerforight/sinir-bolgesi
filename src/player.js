@@ -280,9 +280,9 @@ export function update(game, dt) {
   p.aimTime = p.aiming && p.onFoot ? (p.aimTime || 0) + dt : 0;
   const wdef = game.weapons?.def;
   const hasScope = !wdef || !!wdef.scope;
-  p.scoped = hasScope && p.aimTime > 0.3 && p.reloading <= 0;
+  p.scoped = p.fps && hasScope && p.aimTime > 0.3 && p.reloading <= 0;   // scope only in first person
   // weapons without a scope aim down the iron sights: first person while the right button is held
-  p.ironsight = !hasScope && !wdef?.melee && p.aiming && p.onFoot;
+  p.ironsight = false;                          // third person keeps an over-the-shoulder aim (no forced FPS)
   p.fpsView = p.fps || p.ironsight;
   p.model.visible = p.onFoot && (p.downed > 0 || (!p.scoped && !p.fpsView));
   p.vm.visible = p.onFoot && p.fpsView && !p.scoped && p.downed <= 0;
@@ -354,6 +354,7 @@ export function update(game, dt) {
 
 // --- rigged character: locomotion + weapon layers + aim pitch through the spine ---
 const _ax = new THREE.Vector3(), _q = new THREE.Quaternion(), _pq = new THREE.Quaternion();
+const _aim = new THREE.Vector3(), _zero = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _lm = new THREE.Matrix4();
 function animateRig(p, game, dt, adt) {
   const A = p.rig.animator, m = p.model, d = p.moveDir || _d;
   // facing: look direction when aiming / first person, otherwise where we walk
@@ -381,6 +382,19 @@ function animateRig(p, game, dt, adt) {
     _ax.applyQuaternion(_pq).normalize();
     chest.quaternion.premultiply(_q.setFromAxisAngle(_ax, -p.pitch * 0.75));
   }
+  // the weapon follows the aim, not the hand's animated angle: point it at the crosshair when aiming,
+  // or along the body in a low-ready angle otherwise
+  const gun = m.userData.rifle;
+  if (gun && gun.parent === p.rig.bones.handR && !free) {
+    m.updateMatrixWorld(true);
+    if (p.aiming) game.camera.getWorldDirection(_aim);
+    else _aim.set(-Math.sin(m.rotation.y), -0.45, -Math.cos(m.rotation.y)).normalize();
+    _lm.lookAt(_zero, _aim, _up);                       // -Z along the aim, scope up
+    _q.setFromRotationMatrix(_lm);
+    gun.parent.getWorldQuaternion(_pq).invert();
+    gun.quaternion.copy(_pq.multiply(_q));
+    gun.position.set(0.02, 0.08, 0.03);
+  } else if (gun && free) gun.rotation.set(Math.PI / 2, 0, Math.PI);
 }
 
 // --- third-person body animation: breathing, gait, lean, recoil, reload, flinch ---

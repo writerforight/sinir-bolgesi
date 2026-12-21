@@ -52,7 +52,7 @@ function onFoot(game, dt) {
     cam.lookAt(look.copy(pos).add(fwd));
     return;
   }
-  const back = p.aiming ? 1.7 : 3.6, sh = p.aiming ? 0.5 : 0.7;
+  const back = p.aiming ? 2.1 : 3.6, sh = p.aiming ? 0.85 : 0.7;   // over-the-shoulder aim, Last of Us style
   piv.copy(p.position).add(tmp.set(0, 1.65, 0)).addScaledVector(right, sh);
   tmp.copy(piv).addScaledVector(fwd, -back);
   const minY = world.heightAt(tmp.x, tmp.z) + 0.4;
@@ -60,7 +60,7 @@ function onFoot(game, dt) {
   pos.lerp(tmp, 1 - Math.exp(-dt * 18));
   cam.position.copy(pos);
   cam.lookAt(look.copy(piv).addScaledVector(fwd, 20));
-  const base = game.settings?.fov ?? 60, fov = p.aiming ? 34 : p.running ? base + 6 : base;
+  const base = game.settings?.fov ?? 60, fov = p.aiming ? 42 : p.running ? base + 6 : base;
   if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 10); cam.updateProjectionMatrix(); }
 }
 

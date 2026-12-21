@@ -7,29 +7,53 @@ const _impact = new THREE.Vector3();
 const _normal = new THREE.Vector3();
 const _hood = new THREE.Vector3(0, 0.3, -1.6);
 
-function meshes(body) {
-  const found = [];
-  body?.traverse(object => { if (object.isMesh && object.geometry?.attributes?.position) found.push(object); });
-  return found;
-}
+// Crash damage is drawn, not deformed: the paint picks up scrape marks, soot and rust around the
+// last few impact points (in the truck's own space) and wears overall as health drops.
+// Geometry and normals are never touched, so the model keeps its clean shading.
+const HITS = 8;
+const uDamage = { value: 0 }, uHits = { value: Array.from({ length: HITS }, () => new THREE.Vector4(0, 0, 0, 0)) };
+let hitCursor = 0;
+const patched = new WeakSet();
 
-function capture(state, body) {
-  const next = meshes(body);
-  if (next.length === state.meshes.length && next.every((mesh, i) => mesh.uuid === state.meshes[i].mesh.uuid)) return;
-  state.meshes = next.map(mesh => {
-    const source = mesh.geometry.attributes.position.array;
-    return { mesh, original: new Float32Array(source), positions: new Float32Array(source) };
-  });
-}
-
-function restore(state) {
-  for (const item of state.meshes) {
-    const attr = item.mesh.geometry.attributes.position;
-    attr.array.set(item.original);
-    attr.needsUpdate = true;
-    item.mesh.geometry.computeVertexNormals();
-    item.positions.set(item.original);
+function patchMaterials(body) {
+  body.traverse(o => {
+    if (!o.isMesh || !o.material || patched.has(o.material)) return;
+    const m = o.material;
+    patched.add(m);
+    m.onBeforeCompile = shader => {
+      shader.uniforms.uDamage = uDamage; shader.uniforms.uHits = uHits;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vBodyPos; varying vec3 vObjPos;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBodyPos = (modelMatrix * vec4(position, 1.0)).xyz; vObjPos = position * 2.35;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+varying vec3 vBodyPos; varying vec3 vObjPos; uniform float uDamage; uniform vec4 uHits[${HITS}];
+float h3(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(mix(h3(i), h3(i+vec3(1,0,0)), f.x), mix(h3(i+vec3(0,1,0)), h3(i+vec3(1,1,0)), f.x), f.y),
+             mix(mix(h3(i+vec3(0,0,1)), h3(i+vec3(1,0,1)), f.x), mix(h3(i+vec3(0,1,1)), h3(i+vec3(1,1,1)), f.x), f.y), f.z); }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  // world-space hits are stored relative to the truck each frame (see update), so marks stay on the body
+  float scrape = 0.0, soot = 0.0;
+  for (int i = 0; i < ${HITS}; i++) {
+    float d = distance(vBodyPos, uHits[i].xyz);
+    float r = 0.35 + uHits[i].w * 0.6;
+    float k = (1.0 - smoothstep(r * 0.4, r, d)) * uHits[i].w;
+    float streak = step(0.62, vn(vObjPos * vec3(3.0, 40.0, 3.0)));   // horizontal scratch lines
+    scrape = max(scrape, k * (0.45 + 0.55 * streak));
+    soot = max(soot, k * vn(vObjPos * 6.0));
   }
+  float wear = uDamage * smoothstep(0.55, 0.85, vn(vObjPos * 2.2));    // rust/dirt patches grow with damage
+  vec3 metal = vec3(0.55, 0.56, 0.58), rust = vec3(0.32, 0.18, 0.10);
+  diffuseColor.rgb = mix(diffuseColor.rgb, metal, scrape * 0.7);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06), soot * 0.55);
+  diffuseColor.rgb = mix(diffuseColor.rgb, rust, wear * 0.75);
+  diffuseColor.rgb *= 1.0 - uDamage * 0.18;
+}`);
+    };
+    m.needsUpdate = true;
+  });
 }
 
 export function init(game) {
@@ -43,55 +67,47 @@ export function init(game) {
   const points = new THREE.Points(geometry, new THREE.PointsMaterial({ size: 0.2, vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true }));
   points.frustumCulled = false;
   game.scene.add(points);
-  const state = { meshes: [], positions, colors, life, duration, velocity, spread, points, cursor: 0, sparkTimer: 0, wasRepaired: false };
+  const state = { positions, colors, life, duration, velocity, spread, points, cursor: 0, sparkTimer: 0, hitsLocal: [] };
   game._vehicleDamage = state;
-  capture(state, game.vehicle?.body);
   game.events.on('impact', event => {
-    if (!event?.pos || !game.vehicle?.body) return;
-    capture(state, game.vehicle.body);
+    const body = game.vehicle?.body;
+    if (!event?.pos || !body || event.foot) return;
     const strength = Math.max(0, Number(event.strength) || 0);
-    if (!strength) return;
-    _impact.copy(event.pos);
-    const body = game.vehicle.body;
-    for (const item of state.meshes) {
-      const attr = item.mesh.geometry.attributes.position;
-      item.mesh.updateWorldMatrix(true, false);
-      for (let i = 0; i < attr.count; i++) {
-        _local.fromBufferAttribute(attr, i);
-        _world.copy(_local).applyMatrix4(item.mesh.matrixWorld);
-        const distance = _world.distanceTo(_impact);
-        if (distance > 0.9) continue;
-        _local.copy(_world).sub(_impact);
-        if (_local.lengthSq() < 1e-8) _local.set(0, 0, 1).applyQuaternion(body.quaternion);
-        _normal.copy(_local).normalize();
-        const amount = Math.min(0.12 * strength, 0.12) * (1 - distance / 0.9);
-        _world.copy(_normal).multiplyScalar(-amount).transformDirection(item.mesh.matrixWorld.clone().invert());
-        attr.setXYZ(i, attr.getX(i) + _world.x, attr.getY(i) + _world.y, attr.getZ(i) + _world.z);
-      }
-      attr.needsUpdate = true;
-      item.mesh.geometry.computeVertexNormals();
-    }
+    if (strength < 0.08) return;
+    // only impacts that actually touch the truck: project onto its hull (~1.3 m from the centre)
+    const dir = _impact.copy(event.pos).sub(body.position);
+    const dist = dir.length();
+    if (dist > 4.5) return;
+    if (dist > 1e-3) dir.multiplyScalar(Math.min(dist, 1.25) / dist);
+    const local = body.worldToLocal(_world.copy(body.position).add(dir));
+    state.hitsLocal[hitCursor % HITS] = { p: local.clone(), w: Math.min(1, 0.35 + strength) };
+    hitCursor++;
   });
 }
 
 export function update(game, dt) {
   const state = game._vehicleDamage, body = game.vehicle?.body;
   if (!state || !body) return;
-  capture(state, body);
+  patchMaterials(body);
   const health = Math.max(0, Math.min(100, game.survival?.health ?? 100));
-  if (health >= 100 && !state.wasRepaired) { restore(state); state.wasRepaired = true; }
-  else if (health < 100) state.wasRepaired = false;
+  if (health >= 100) state.hitsLocal.length = 0;             // repaired: clean paint
+  uDamage.value = 1 - health / 100;
+  body.updateWorldMatrix(true, false);
+  for (let i = 0; i < HITS; i++) {
+    const h = state.hitsLocal[i];
+    if (h) { _world.copy(h.p).applyMatrix4(body.matrixWorld); uHits.value[i].set(_world.x, _world.y, _world.z, h.w); }
+    else uHits.value[i].set(0, -999, 0, 0);
+  }
 
   const emitting = health < 35;
   if (emitting) {
-    body.updateWorldMatrix(true, false);
-    _hood.applyMatrix4(body.matrixWorld);
+    _normal.copy(_hood).applyMatrix4(body.matrixWorld);   // (never overwrite the constant offset)
     const count = Math.min(8, Math.ceil(dt * 45));
     for (let n = 0; n < count; n++) {
       const i = state.cursor++ % MAX, p = i * 3, c = i * 4;
-      state.positions[p] = _hood.x + (Math.random() - 0.5) * 0.16;
-      state.positions[p + 1] = _hood.y;
-      state.positions[p + 2] = _hood.z + (Math.random() - 0.5) * 0.16;
+      state.positions[p] = _normal.x + (Math.random() - 0.5) * 0.16;
+      state.positions[p + 1] = _normal.y;
+      state.positions[p + 2] = _normal.z + (Math.random() - 0.5) * 0.16;
       state.velocity[p] = (Math.random() - 0.5) * 0.24;
       state.velocity[p + 1] = 0.35 + Math.random() * 0.45;
       state.velocity[p + 2] = (Math.random() - 0.5) * 0.24;
@@ -105,12 +121,13 @@ export function update(game, dt) {
     }
   }
   state.sparkTimer -= dt;
+  if (!emitting) _normal.copy(_hood).applyMatrix4(body.matrixWorld);
   if (health <= 0 && state.sparkTimer <= 0) {
     state.sparkTimer = 0.15 + Math.random() * 0.45;
     const i = state.cursor++ % MAX, p = i * 3, c = i * 4;
-    state.positions[p] = _hood.x + (Math.random() - 0.5) * 0.5;
-    state.positions[p + 1] = _hood.y;
-    state.positions[p + 2] = _hood.z + (Math.random() - 0.5) * 0.5;
+    state.positions[p] = _normal.x + (Math.random() - 0.5) * 0.5;
+    state.positions[p + 1] = _normal.y;
+    state.positions[p + 2] = _normal.z + (Math.random() - 0.5) * 0.5;
     state.velocity[p] = (Math.random() - 0.5) * 1.5;
     state.velocity[p + 1] = 0.4 + Math.random() * 1.1;
     state.velocity[p + 2] = (Math.random() - 0.5) * 1.5;
