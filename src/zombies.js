@@ -334,7 +334,8 @@ export function update(game, dt) {
       z.groanT -= dt;
       if (z.groanT <= 0) { z.groanT = 4 + z.rnd() * 6; game.events.emit('zombie', { state: z.crawl && z.rnd() < 0.5 ? 'drag' : 'groan', type: z.crawl ? 'crawler' : z.type, pos: z.pos.clone() }); }
 
-      animateShamble(z, dt);
+      const adt = game.anim ? game.anim.gate(z, dt) : dt;
+      if (adt) animateShamble(z, adt);
       // footprints
       z.stepAcc = (z.stepAcc || 0) + sp * dt;
       if (z.stepAcc > 0.7) { z.stepAcc = 0; game.tracks?.add(z.pos.x, z.pos.z, z.heading + Math.PI, 'boot'); }

@@ -313,7 +313,8 @@ export function update(game, dt) {
   p.position.z = THREE.MathUtils.clamp(p.position.z, -half, half);
   p.position.y += (w.heightAt(p.position.x, p.position.z) - p.position.y) * Math.min(1, dt * 15);   // sink into deep snow
 
-  animateBody(p, dt);
+  const adt = game.anim ? game.anim.gate(p, dt) : dt;   // stepped poses in the stop-motion styles
+  if (adt) animateBody(p, adt);
   animateViewmodel(p, game, dt);
   if (p.moving) {
     p.stepAcc += dt * (p.running ? 11 : 7.5) / Math.PI;

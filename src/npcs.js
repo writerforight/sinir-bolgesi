@@ -132,7 +132,8 @@ export function update(game, dt) {
       if (ed < min && ed > 1e-4) { pos.x += ex / ed * (min - ed); pos.z += ez / ed * (min - ed); }
     }
     pos.y = w.heightAt(pos.x, pos.z);
-    animate(n, dt);
+    const adt = game.anim ? game.anim.gate(n, dt) : dt;
+    if (adt) animate(n, adt);
     bubble(game, n, dt);
   }
 }

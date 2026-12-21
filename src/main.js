@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // Modules load in this order. Each exports init(game) and optionally update(game, dt).
 // A module that fails to load is skipped, so one broken file does not stop the game.
-const MODULES = ['world', 'landmarks', 'weather', 'aurora', 'skyfx', 'vehicle', 'player', 'weapons', 'tracks', 'survival', 'camera', 'hud', 'compass', 'camp', 'npcs', 'trader', 'campgrow', 'map', 'wildlife', 'zombies', 'birds', 'particles', 'treefx', 'lightshafts', 'weaponbar', 'vehicledamage', 'frostfx', 'grade', 'drift', 'save', 'menu', 'audio'];
+const MODULES = ['animstyle', 'world', 'landmarks', 'poi', 'weather', 'aurora', 'skyfx', 'vehicle', 'player', 'weapons', 'tracks', 'survival', 'camera', 'hud', 'compass', 'camp', 'npcs', 'trader', 'campgrow', 'map', 'wildlife', 'zombies', 'birds', 'particles', 'treefx', 'lightshafts', 'weaponbar', 'vehicledamage', 'frostfx', 'drift', 'save', 'menu', 'hordes', 'traffic', 'postfx', 'audio'];
 
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -70,5 +70,5 @@ renderer.setAnimationLoop(() => {
     if (!mod.update || (game.paused && name !== 'menu' && name !== 'audio')) continue;   // music keeps playing in the pause menu
     try { mod.update(game, dt); } catch (e) { console.error(name, e); mod.update = null; }
   }
-  renderer.render(scene, camera);
+  if (game.render) game.render(); else renderer.render(scene, camera);
 });
