@@ -27,6 +27,7 @@ export function makeGun(lib, id, firstPerson) {
   g.userData.muzzle = muzzle;
   g.userData.sightHeight = box.max.y - 0.01;
   g.userData.sightZ = box.max.z * 0.4;
+  g.userData.box = { zmin: box.min.z, zmax: box.max.z, ymin: box.min.y, ymax: box.max.y };   // used to shoulder it (player.js)
   if (id === 'rifle') g.userData.scope = true;
   if (firstPerson) {
     const mitt = new THREE.MeshStandardMaterial({ color: '#323a43', flatShading: true, roughness: 0.9 });

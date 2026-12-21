@@ -385,9 +385,12 @@ function animateRig(p, game, dt, adt) {
     chest.quaternion.premultiply(_q.setFromAxisAngle(_ax, -THREE.MathUtils.clamp(p.pitch, -0.6, 0.6) * 0.6));
   }
   // the weapon follows the aim, not the hand's animated angle: point it at the crosshair when aiming,
-  // or along the body in a low-ready angle otherwise
-  const gun = m.userData.rifle;
-  if (gun && gun.parent === p.rig.bones.handR && !free) {
+  // or along the body in a low-ready angle otherwise. Long guns are shouldered while aiming (see shoulderGun).
+  const gun = m.userData.rifle, handR = p.rig.bones.handR;
+  const long = armed && game.weapons?.current !== 'pistol';
+  if (gun && !free && p.aiming && long) shoulderGun(p, game, gun);
+  else if (gun && !free) {
+    if (gun.parent !== handR) handR.add(gun);
     m.updateMatrixWorld(true);
     if (p.aiming) game.camera.getWorldDirection(_aim);
     else _aim.set(-Math.sin(m.rotation.y), -0.45, -Math.cos(m.rotation.y)).normalize();
@@ -396,7 +399,76 @@ function animateRig(p, game, dt, adt) {
     gun.parent.getWorldQuaternion(_pq).invert();
     gun.quaternion.copy(_pq.multiply(_q));
     gun.position.set(0.02, 0.08, 0.03);
-  } else if (gun && free) gun.rotation.set(Math.PI / 2, 0, Math.PI);
+  } else if (gun && free) {
+    if (gun.parent !== handR) handR.add(gun);
+    gun.position.set(0.02, 0.09, 0.04); gun.rotation.set(Math.PI / 2, 0, Math.PI);
+  }
+}
+
+// Shouldered long gun: butt in the right shoulder pocket, barrel along the crosshair,
+// right hand on the grip and left hand on the fore-end (two-bone IK on top of the animated pose).
+const _s = new THREE.Vector3(), _cc = new THREE.Vector3(), _go = new THREE.Vector3(), _gp = new THREE.Vector3();
+const _grip = new THREE.Vector3(), _fore = new THREE.Vector3(), _poleR = new THREE.Vector3(), _poleL = new THREE.Vector3(), _rt = new THREE.Vector3();
+const _wq = new THREE.Quaternion();
+const GUN_BOX = { zmin: -0.5, zmax: 0.4, ymin: -0.12, ymax: 0.08 };
+function shoulderGun(p, game, gun) {
+  const m = p.model, R = p.rig;
+  if (!R.byName) { R.byName = {}; R.root.traverse(o => { if (o.isBone) R.byName[o.name] = o; }); }
+  const B = R.byName, upR = B['DEF-upper_armR'], foR = B['DEF-forearmR'], haR = B['DEF-handR'], upL = B['DEF-upper_armL'], foL = B['DEF-forearmL'], haL = B['DEF-handL'];
+  if (!upR || !upL) return;
+  m.updateMatrixWorld(true);
+  const box = gun.children[0]?.userData.box || GUN_BOX;
+  game.camera.getWorldDirection(_aim);
+  _lm.lookAt(_zero, _aim, _up); _q.setFromRotationMatrix(_lm);           // gun world rotation: -Z along the aim
+  // shoulder pocket: a little in from the shoulder joint towards the chest, slightly forward and down
+  upR.getWorldPosition(_s); R.bones.chest.getWorldPosition(_cc);
+  _cc.y = _s.y;
+  _s.lerp(_cc, 0.3).addScaledVector(_aim, 0.04); _s.y -= 0.03;
+  // place the gun so its butt (local +z end) sits in the pocket
+  _go.set(0, (box.ymin + box.ymax) * 0.5, box.zmax).applyQuaternion(_q);
+  _gp.copy(_s).sub(_go);
+  if (gun.parent !== m) m.add(gun);
+  m.getWorldQuaternion(_wq).invert();
+  gun.quaternion.copy(_wq).multiply(_q);
+  gun.position.copy(m.worldToLocal(_gp));
+  gun.updateMatrixWorld(true);
+  // hand targets on the gun, elbows down and out
+  _grip.set(0, box.ymin * 0.55, box.zmax * 0.35); gun.localToWorld(_grip);
+  _fore.set(0, box.ymin * 0.45, box.zmin * 0.42); gun.localToWorld(_fore);
+  _rt.set(1, 0, 0).applyQuaternion(m.getWorldQuaternion(_wq));             // character's right
+  _poleR.copy(_s).addScaledVector(_rt, 0.35); _poleR.y -= 0.6;
+  upL.getWorldPosition(_poleL).addScaledVector(_rt, -0.35); _poleL.y -= 0.6;
+  ik2(upR, foR, haR, _grip, _poleR);
+  ik2(upL, foL, haL, _fore, _poleL);
+}
+
+// analytic two-bone IK (upper arm, forearm, hand) towards target, bending in the plane of the pole point
+const _ia = new THREE.Vector3(), _ib = new THREE.Vector3(), _ic = new THREE.Vector3(), _iac = new THREE.Vector3(), _iab = new THREE.Vector3();
+const _iba = new THREE.Vector3(), _ibc = new THREE.Vector3(), _iat = new THREE.Vector3(), _ipd = new THREE.Vector3(), _ax0 = new THREE.Vector3(), _ax1 = new THREE.Vector3();
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qr = new THREE.Quaternion(), _qi = new THREE.Quaternion();
+const acosC = x => Math.acos(Math.max(-1, Math.min(1, x)));
+function ik2(a, b, c, t, pole) {
+  a.updateWorldMatrix(true, true);
+  a.getWorldPosition(_ia); b.getWorldPosition(_ib); c.getWorldPosition(_ic);
+  const lab = _ia.distanceTo(_ib), lcb = _ib.distanceTo(_ic);
+  const lat = Math.max(0.01, Math.min(lab + lcb - 0.005, _ia.distanceTo(t)));
+  _iac.subVectors(_ic, _ia).normalize(); _iab.subVectors(_ib, _ia).normalize();
+  _iba.subVectors(_ia, _ib).normalize(); _ibc.subVectors(_ic, _ib).normalize(); _iat.subVectors(t, _ia).normalize();
+  const ac_ab0 = acosC(_iac.dot(_iab)), ba_bc0 = acosC(_iba.dot(_ibc)), ac_at0 = acosC(_iac.dot(_iat));
+  const ac_ab1 = acosC((lcb * lcb - lab * lab - lat * lat) / (-2 * lab * lat)), ba_bc1 = acosC((lat * lat - lab * lab - lcb * lcb) / (-2 * lab * lcb));
+  _ipd.subVectors(pole, _ia);
+  _ax0.crossVectors(_iac, _ipd).normalize();
+  _ax1.crossVectors(_iac, _iat); if (_ax1.lengthSq() < 1e-10) _ax1.copy(_ax0); _ax1.normalize();
+  a.getWorldQuaternion(_qa); b.getWorldQuaternion(_qb);
+  const rot = (bone, gq, axis, ang) => {           // apply a world-space rotation to a bone: local = local * inv(g) * r * g
+    _qr.setFromAxisAngle(axis, ang);
+    _qi.copy(gq).invert().multiply(_qr).multiply(gq);
+    bone.quaternion.multiply(_qi);
+  };
+  rot(a, _qa, _ax0, ac_ab1 - ac_ab0);
+  rot(b, _qb, _ax0, ba_bc1 - ba_bc0);
+  rot(a, _qa, _ax1, ac_at0);
+  a.updateWorldMatrix(false, true);
 }
 
 // --- third-person body animation: breathing, gait, lean, recoil, reload, flinch ---
