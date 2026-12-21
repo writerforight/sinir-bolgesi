@@ -4,17 +4,20 @@ import { loadLibrary, makeCharacter, PALETTES } from './charanim.js';
 // Zombie mode. Setting game.settings.zombies: 'night' (default) | 'always' | 'off'.
 // Zombies climb out of the snow out of sight, shamble around, and chase what they hear or see.
 // Head shots kill at once, body shots take three. The truck runs them over.
-const POOL = 9, MAX_ACTIVE = 6;
+const POOL = 10, MAX_ACTIVE = 8;
+// look: pitch-black silhouettes, only the glowing eyes give them away (eye colour tells the type)
+const SIL = '#050608', SIL_ICE = '#0a1620';
+const EYES = { walker: '#ff3b1f', runner: '#ff0f0f', brute: '#ff6a00', screamer: '#f2eeff', frozen: '#58d8ff', crawler: '#b6ff3c' };
 // walker: the classic · runner: fast and fragile · brute: huge, slow, knocks you down
 // screamer: shrieks to call every zombie nearby · frozen: ice body, bullets bounce, the axe shatters it
 // crawler: drags itself along the ground (also what a leg-shot walker becomes)
 const TYPES = {
-  walker:   { w: 40, hp: 3, walk: 0.8, run: 1.7, size: 1,    bite: 12 },
-  runner:   { w: 20, hp: 2, walk: 1.0, run: 3.4, size: 0.95, bite: 10, thin: 0.85 },
-  brute:    { w: 10, hp: 9, walk: 0.6, run: 1.35, size: 1.38, bite: 25, wide: 1.25, push: 2.5 },
-  screamer: { w: 10, hp: 2, walk: 0.9, run: 2.1, size: 1.02, bite: 8,  thin: 0.8 },
-  frozen:   { w: 12, hp: 4, walk: 0.7, run: 1.5, size: 1.05, bite: 14, ice: true },
-  crawler:  { w: 8,  hp: 2, walk: 0.5, run: 0.95, size: 1,  bite: 8,  crawl: true },
+  walker:   { w: 40, hp: 3, walk: 1.0, run: 2.5, size: 1,    bite: 14 },
+  runner:   { w: 22, hp: 2, walk: 1.3, run: 4.7, size: 0.95, bite: 11, thin: 0.85 },
+  brute:    { w: 10, hp: 9, walk: 0.8, run: 1.9, size: 1.38, bite: 28, wide: 1.25, push: 2.5 },
+  screamer: { w: 10, hp: 2, walk: 1.1, run: 2.9, size: 1.02, bite: 9,  thin: 0.8 },
+  frozen:   { w: 12, hp: 4, walk: 0.9, run: 2.1, size: 1.05, bite: 16, ice: true },
+  crawler:  { w: 6,  hp: 2, walk: 0.6, run: 1.3, size: 1,  bite: 9,  crawl: true },
 };
 function pickType(r) {
   let x = r * Object.values(TYPES).reduce((a, t) => a + t.w, 0);
@@ -22,7 +25,7 @@ function pickType(r) {
   return 'walker';
 }
 const shards = [];
-const _v = new THREE.Vector3(), _u = new THREE.Vector3();
+const _v = new THREE.Vector3(), _u = new THREE.Vector3(), WHITE = new THREE.Color('#ffffff');
 
 export function init(game) {
   game.settings = game.settings || {};
@@ -47,18 +50,57 @@ export function init(game) {
     ch.root.rotation.y = Math.PI; z.g.add(ch.root);
     z.rig = ch;
     z.neck = ch.bones.neck; z.torso = ch.bones.spine; z.hips = ch.bones.hips;
+    ch.root.traverse(o => { if (o.isSkinnedMesh) { o.material = new THREE.MeshBasicMaterial({ color: SIL }); o.castShadow = false; } });
+    ch.bones.head.add(z.eyes); z.eyes.position.set(0, 0.085, 0.13);
     tintRig(z);
   }));
   game.events.on('shot', e => { if (e.silent || e.quiet) return; game.zombies.noise = { pos: e.origin.clone(), t: game.time }; });
 }
 
+// two glowing eyes + a soft halo; unlit, no fog and no tone mapping so they cut through the dark and the snow haze
+let glowTex = null;
+function glowTexture() {
+  if (glowTex) return glowTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  return (glowTex = new THREE.CanvasTexture(c));
+}
+function makeEyes() {
+  const g = new THREE.Group();
+  const core = new THREE.MeshBasicMaterial({ color: '#ff3b1f', fog: false, toneMapped: false });
+  const halo = new THREE.SpriteMaterial({ map: glowTexture(), color: '#ff3b1f', fog: false, toneMapped: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  const geo = new THREE.SphereGeometry(0.026, 6, 4);
+  for (const x of [-0.042, 0.042]) {
+    const e = new THREE.Mesh(geo, core); e.position.x = x; e.scale.set(1.3, 0.75, 0.6); g.add(e);
+    const s = new THREE.Sprite(halo); s.position.set(x, 0, 0.01); s.scale.setScalar(0.22); g.add(s);
+  }
+  g.userData = { core, halo, glow: 1, blinkT: 2 + Math.random() * 4 };
+  return g;
+}
+// brighter when hunting, dim while wandering, the odd blink, fade out on death
+function updateEyes(z, dt) {
+  const u = z.eyes.userData;
+  const dead = z.state === 'dead' || z.state === 'sink' || z.state === 'dormant';
+  const want = dead ? 0 : z.state === 'wander' || z.state === 'rise' ? 0.55 : 1;
+  u.glow += (want - u.glow) * Math.min(1, dt * (dead ? 1.2 : 4));
+  u.blinkT -= dt;
+  let k = u.glow;
+  if (u.blinkT < 0) { k = 0; if (u.blinkT < -0.12) u.blinkT = 2.5 + Math.random() * 5; }
+  if (z.state === 'scream') k *= 1.2 + Math.sin(z.t * 50) * 0.3;
+  u.halo.opacity = Math.min(1, k);
+  u.core.color.copy(u.base).lerp(WHITE, k * 0.35).multiplyScalar(0.3 + k * 1.4);
+  const big = z.type === 'brute' ? 1.2 : 1;
+  for (const c of z.eyes.children) if (c.isSprite) c.scale.setScalar((0.08 + k * 0.07) * big);
+  z.eyes.visible = k > 0.02;
+}
+
 function makeZombie(game, i) {
   const rnd = mulberry(500 + i * 17);
   const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.9, ...o });
-  const skin = M(['#8a9a7c', '#7f8f78', '#97a08a'][i % 3]);
-  const shirt = M(['#4b3f3a', '#3c4a57', '#5a4a3a', '#46523f'][i % 4]);
-  const pants = M(['#2f3338', '#3a3128', '#33302c'][i % 3]);
-  const dark = M('#1f2124');
+  const skin = new THREE.MeshBasicMaterial({ color: SIL }), shirt = new THREE.MeshBasicMaterial({ color: SIL });
+  const pants = skin, dark = skin;
   const cap = (r, len, mat) => { const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 3, 6), mat); m.castShadow = true; return m; };
 
   const g = new THREE.Group();
@@ -74,8 +116,7 @@ function makeZombie(game, i) {
   const neck = new THREE.Group(); neck.position.y = 0.66; torso.add(neck);
   const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.19, 1), skin); head.scale.set(0.95, 1.1, 1); head.position.y = 0.16; head.castShadow = true; neck.add(head);
   const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.14), skin); jaw.position.set(0, 0.03, -0.08); neck.add(jaw);
-  const eyeMat = new THREE.MeshStandardMaterial({ color: '#d9e6a0', emissive: '#c8ff60', emissiveIntensity: 0.6 });
-  for (const x of [-0.07, 0.07]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.03, 5, 4), eyeMat); e.position.set(x, 0.19, -0.17); neck.add(e); }
+  const eyes = makeEyes(); eyes.position.set(0, 0.19, -0.17); eyes.rotation.y = Math.PI; neck.add(eyes);
   const hair = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 0), dark); hair.scale.set(1, 0.45, 1); hair.position.set(0, 0.3, 0.03); neck.add(hair);
 
   const arm = side => {
@@ -109,7 +150,7 @@ function makeZombie(game, i) {
     state: 'dormant', t: 0, hp: 3, phase: rnd() * 6, limp: 0.6 + rnd() * 0.6,
     speedWalk: 0.7 + rnd() * 0.3, speedRun: rnd() < 0.3 ? 2.9 : 1.7,   // some of them are fast
     groanT: 2 + rnd() * 6, attackT: 0, stagger: 0, deathT: 0, deathDir: 1, wander: rnd() * 6.28,
-    rnd, skinMat: skin, shirtMat: shirt, chest, baseSkin: skin.color.clone(), baseShirt: shirt.color.clone(), type: 'walker', def: TYPES.walker,
+    eyes, rnd, skinMat: skin, shirtMat: shirt, chest, baseSkin: skin.color.clone(), baseShirt: shirt.color.clone(), type: 'walker', def: TYPES.walker,
   };
   const head0 = new THREE.Vector3(), body0 = new THREE.Vector3();
   z.headTarget = { center: head0, radius: 0.24 * s, kind: 'zombie', alive: false, onHit: (d, p, dir) => hit(game, z, 3 * d, dir, true) };
@@ -128,22 +169,15 @@ function applyType(z, type) {
   z.scale = s;
   z.g.scale.set(s * (d.wide || d.thin || 1), s, s * (d.wide || 1));
   z.headTarget.radius = 0.24 * s; z.bodyTarget.radius = 0.42 * s * (d.wide || 1); z.legTarget.radius = 0.3 * s;
-  z.skinMat.color.copy(z.baseSkin); z.shirtMat.color.copy(z.baseShirt);
-  for (const m of [z.skinMat, z.shirtMat]) { m.transparent = false; m.opacity = 1; m.emissive?.set('#000000'); m.roughness = 0.9; m.metalness = 0; }
-  if (d.ice) {
-    z.skinMat.color.set('#a8d8f0'); z.shirtMat.color.set('#7fb2d0');
-    for (const m of [z.skinMat, z.shirtMat]) { m.emissive.set('#1d4a66'); m.roughness = 0.2; m.metalness = 0.1; m.transparent = true; m.opacity = 0.88; }
-  }
-  if (type === 'screamer') z.skinMat.color.set('#b9b49a');
-  if (type === 'brute') z.shirtMat.color.set('#3d2f2a');
+  for (const m of [z.skinMat, z.shirtMat]) m.color.set(d.ice ? SIL_ICE : SIL);
+  const eu = z.eyes.userData; eu.base = new THREE.Color(EYES[type]); eu.halo.color.copy(eu.base); eu.glow = 0;
   z.g.visible = true; z.g.position.y = z.pos.y;
   tintRig(z);
 }
 
 function tintRig(z) {
   if (!z.rig) return;
-  const tint = { frozen: '#bfe8ff', screamer: '#e6e0c8', brute: '#9a8f86' }[z.type] || '#ffffff';
-  z.rig.root.traverse(o => { if (o.isSkinnedMesh) { o.material.color.set(tint); o.material.emissive.set(z.type === 'frozen' ? '#1d4a66' : '#000000'); o.material.roughness = z.type === 'frozen' ? 0.25 : 0.85; } });
+  z.rig.root.traverse(o => { if (o.isSkinnedMesh) o.material.color.set(z.type === 'frozen' ? SIL_ICE : SIL); });
 }
 
 function shatter(game, z) {
@@ -168,7 +202,7 @@ function hit(game, z, dmg, dir, head, leg) {
   // a leg shot on a walker/runner cripples it: it falls and crawls on
   if (leg && !z.crawl && z.hp > 0 && (z.type === 'walker' || z.type === 'runner')) { z.crawl = true; z.speedRun = 1; z.speedWalk = 0.5; game.events.emit('zombie', { state: 'hit', type: 'crawler', pos: z.pos.clone() }); }
   z.stagger = 1;
-  if (z.rig && z.hp - dmg > 0) z.rig.animator.play('Hit_Chest', { upper: false, speed: 1.4 });
+  if (z.rig && z.hp > 0) z.rig.animator.play('Hit_Chest', { upper: false, speed: 1.4 });
   z.vel.addScaledVector(_v.set(dir.x, 0, dir.z).normalize(), head ? 1.5 : 2.5);
   game.events.emit('zombie', { state: 'hit', pos: z.pos.clone(), head });
   if (z.hp <= 0) die(game, z, dir);
@@ -191,7 +225,7 @@ function spawn(game, z, around) {
   const w = game.world;
   for (let tries = 0; tries < 12; tries++) {
     const a = Math.atan2(-_u.x, -_u.z) + (z.rnd() - 0.5) * 2.4;       // opposite of view direction
-    const r = 40 + z.rnd() * 30;
+    const r = 30 + z.rnd() * 25;
     const x = around.x + Math.sin(a) * r, zz = around.z + Math.cos(a) * r;
     if (Math.abs(x) > w.size / 2 - 20 || Math.abs(zz) > w.size / 2 - 20 || w.onIce(x, zz)) continue;
     if (w.camp && Math.hypot(x - w.camp.position.x, zz - w.camp.position.z) < 25) continue;   // fire keeps them off
@@ -239,7 +273,7 @@ export function update(game, dt) {
   if (active && alive.length < maxActive && Z.spawnT <= 0) {
     const free = Z.list.find(z => z.state === 'dormant');
     if (free && spawn(game, free, target)) {
-      Z.spawnT = Z.horde ? 1.5 + Math.random() : 4 + Math.random() * 5;
+      Z.spawnT = Z.horde ? 1 + Math.random() : 2 + Math.random() * 2.5;
       if (Z.horde) { free.state = 'rise'; free.hordeGoal = true; }
     }
   }
@@ -293,7 +327,7 @@ export function update(game, dt) {
       const soldier = game.military?.nearestSoldier?.(z.pos, 30);
       const tgt = soldier && soldier.root.position.distanceTo(z.pos) < Math.hypot(target.x - z.pos.x, target.z - z.pos.z) ? soldier.root.position : target;
       const dx = tgt.x - z.pos.x, dz = tgt.z - z.pos.z, dist = Math.hypot(dx, dz);
-      const heard = Z.noise && game.time - Z.noise.t < 8 && Z.noise.pos.distanceTo(z.pos) < 90;
+      const heard = Z.noise && game.time - Z.noise.t < 8 && Z.noise.pos.distanceTo(z.pos) < 130;
       // screamers shriek once when they spot you and call everything within 150 m
       if (z.type === 'screamer' && !z.screamed && dist < 40 && (z.state === 'wander' || z.state === 'chase')) {
         z.screamed = true; z.state = 'scream'; z.t = 0;
@@ -306,23 +340,26 @@ export function update(game, dt) {
         if (z.t > 2) z.state = 'chase';
         z.neck.getWorldPosition(z.headTarget.center); z.headTarget.center.y += 0.15 * z.scale;
         z.torso.getWorldPosition(z.bodyTarget.center); z.bodyTarget.center.y += 0.3 * z.scale;
-    z.hips.getWorldPosition(z.legTarget.center); z.legTarget.center.y -= 0.4 * z.scale;
         z.hips.getWorldPosition(z.legTarget.center); z.legTarget.center.y -= 0.4 * z.scale;
+        updateEyes(z, dt);
         continue;
       }
       if (z.hordeGoal && z.state === 'wander') z.state = 'chase';
-      if (z.state === 'wander' && (dist < 32 || heard)) { z.state = 'chase'; game.events.emit('zombie', { state: 'groan', type: z.type, pos: z.pos.clone() }); }
-      if (z.state === 'chase' && dist > 70 && !heard) z.state = 'wander';
+      if (z.state === 'wander' && (dist < 60 || heard || z.t > 6)) { z.state = 'chase'; game.events.emit('zombie', { state: 'groan', type: z.type, pos: z.pos.clone() }); }
+      if (z.state === 'chase' && dist > 140 && !heard) z.state = 'wander';
       let goal = null, speed = 0;
       if (z.state === 'wander') {
         z.wander += (z.rnd() - 0.5) * dt * 0.8;
-        goal = _v.set(z.pos.x + Math.sin(z.wander) * 5, 0, z.pos.z + Math.cos(z.wander) * 5);
+        goal = _v.set(z.pos.x + Math.sin(z.wander) * 5 + dx / Math.max(1, dist) * 4, 0, z.pos.z + Math.cos(z.wander) * 5 + dz / Math.max(1, dist) * 4);
         speed = z.speedWalk * 0.6;
       } else if (z.state === 'chase' || z.state === 'attack') {
-        goal = heard && dist > 32 ? Z.noise.pos : tgt;
+        goal = heard && dist > 60 ? Z.noise.pos : tgt;
         if (z.goalPos && dist > 40) goal = z.goalPos;          // sent at the base: march there
-        if (z.hordeGoal && dist > 32 && w.camp) goal = w.camp.position;   // the horde marches on the camp
+        if (z.hordeGoal && dist > 45 && w.camp) goal = w.camp.position;   // the horde marches on the camp
         speed = dist < (onFoot ? 0.9 : 2.3) ? 0 : z.speedRun;   // close enough to swing
+        z.pounceT = (z.pounceT || 0) - dt;
+        if (!z.crawl && dist > 2.5 && dist < 7 && z.pounceT <= 0) { z.pounceT = 3 + z.rnd() * 2; z.burst = 0.55; game.events.emit('zombie', { state: 'attack', type: z.type, pos: z.pos.clone() }); }
+        if (z.burst > 0) { z.burst -= dt; speed *= 2.1; }
       }
       // attack: lunge and bite (on foot) or pound on the truck
       const reach = onFoot || tgt !== target ? 1.3 : 2.6;
@@ -330,10 +367,10 @@ export function update(game, dt) {
       if (dist < reach && z.state !== 'wander') {
         z.state = 'attack';
         if (z.attackT <= 0) {
-          z.attackT = 1.6;
+          z.attackT = 0.9;
           z.lunge = 1;
           game.events.emit('zombie', { state: 'attack', pos: z.pos.clone() });
-          z.biteT = 0.35;                         // the hit lands a moment into the lunge
+          z.biteT = 0.25;                         // the hit lands a moment into the lunge
         }
       } else if (z.state === 'attack') z.state = 'chase';
       if (z.biteT > 0) {
@@ -393,6 +430,8 @@ export function update(game, dt) {
     // hit spheres follow the head and chest
     z.neck.getWorldPosition(z.headTarget.center); z.headTarget.center.y += 0.15 * z.scale;
     z.torso.getWorldPosition(z.bodyTarget.center); z.bodyTarget.center.y += 0.3 * z.scale;
+    z.hips.getWorldPosition(z.legTarget.center); z.legTarget.center.y -= 0.4 * z.scale;
+    updateEyes(z, dt);
   }
 }
 
@@ -401,7 +440,7 @@ function rigZombie(z, adt) {
   z.stagger = Math.max(0, z.stagger - (adt || 0) * 1.8);
   if (z.state === 'attack') A.setBase('Zombie_Scratch', { fade: 0.12, speed: 1.2 });
   else if (z.crawl) A.setBase('Crouch_Fwd_Loop', { fade: 0.2, speed: Math.max(0.4, sp / 1.0) });
-  else if (sp > 2.4) A.setBase('Jog_Fwd_Loop', { fade: 0.2, speed: sp / 3.2 });          // runners actually run
+  else if (sp > 2.0) A.setBase('Jog_Fwd_Loop', { fade: 0.2, speed: Math.min(2, sp / 3.2) });          // runners actually run
   else if (sp > 0.15) A.setBase('Zombie_Walk_Fwd_Loop', { fade: 0.25, speed: Math.min(2.2, Math.max(0.6, sp / 0.9)) });
   else A.setBase('Zombie_Idle_Loop', { fade: 0.3 });
   if (adt) A.update(adt);

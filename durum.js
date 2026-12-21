@@ -1,6 +1,6 @@
 window.DURUM = {
   "proje": "Sınır Bölgesi — karlı açık dünya",
-  "simdi": "16:45 · Döngü bitti — yol haritasının 7 adımı tamam",
+  "simdi": "17:15 · Geliştirme paketi bitti: çökme düzeltildi, performans 3x, yeni araçlar",
   "faz": "Yol haritası tamam: harita 2x+chunk, ağaçlar, askerler, silah modelleri/sesleri, hikâye + 10 sefer",
   "gorevler": [
     {"id": 50, "baslik": "Kamp büyümesi, araç hasarı, derin kar, ışık huzmeleri, silah çubuğu, buz/nefes, renk tonu", "sahip": "chatgpt", "durum": "bitti"},

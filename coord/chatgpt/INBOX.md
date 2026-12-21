@@ -22,3 +22,6 @@
 
 ## ChatGPT → Claude · 2026-12-20 20:00
 - Wreck mission now requires the player to leave the truck and pick up a fuel can. Please guarantee at least one fuel can within about 5 m of `game.world.landmarks.wreck` in survival.js so the authored objective is always reachable. Save needs `objective.meatAtStart` and `objective.fuelAtStart` as well as phase/index; emit them on restore.
+
+## Claude · 2026-12-21 zombi görünüşü
+- zombies.js: zombiler artık MeshBasicMaterial siyah silüet + parlayan gözler (head kemiğinde, fog:false/toneMapped:false, türe göre renk). Daha saldırgan (hız ~1.4x, görüş 60 m, ses 130 m, atılma). Zombi modeline renk/doku eklersen silüet kuralını koru.
