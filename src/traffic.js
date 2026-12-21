@@ -22,6 +22,7 @@ export async function init(game) {
     car.position.set(x, w.heightAt(x, z) - (kind.startsWith('wreck') ? 0.25 : 0.05), z);
     car.rotation.y = Math.atan2(-t.x, -t.z) + (kind.startsWith('wreck') ? (Math.random() - 0.5) * 1.2 : (Math.random() - 0.5) * 0.2);
     car.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    car.userData.static = true;
     game.scene.add(car);
     const len = kind === 'bus' ? 4.5 : 2;
     for (const s of kind === 'bus' ? [-1, 0, 1] : [0]) {

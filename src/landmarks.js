@@ -46,6 +46,7 @@ export function init(game) {
   const mx = relay.x - 7, mz = relay.z + 6;
   mast.position.set(mx, ground(mx, mz) - 0.3, mz);
   solid(mast);
+  mast.userData.static = true; lamp.userData.keep = true;
   scene.add(mast);
   world.addCollider({ x: mx, z: mz, y: mast.position.y, r: 1.0 });
   blink = lamp.material;
@@ -67,6 +68,7 @@ export function init(game) {
   wreck.position.set(wx, ground(wx, wz) - 0.25, wz);
   wreck.rotation.set(0.05, 2.2, 0.18);
   solid(wreck);
+  wreck.userData.static = true;
   scene.add(wreck);
   world.addCollider({ x: wx, z: wz, y: wreck.position.y, r: 2.4 });
 
@@ -107,6 +109,7 @@ export function init(game) {
   const sx = -150, sz = -40;
   stand.position.set(sx, ground(sx, sz), sz);
   solid(stand);
+  stand.userData.static = true;
   scene.add(stand);
   world.addCollider({ x: sx, z: sz, y: stand.position.y, r: 1.3 });
 

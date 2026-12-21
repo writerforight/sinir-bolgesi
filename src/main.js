@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // Modules load in this order. Each exports init(game) and optionally update(game, dt).
 // A module that fails to load is skipped, so one broken file does not stop the game.
-const MODULES = ['animstyle', 'world', 'landmarks', 'poi', 'weather', 'aurora', 'skyfx', 'vehicle', 'player', 'weapons', 'tracks', 'survival', 'camera', 'hud', 'compass', 'camp', 'npcs', 'trader', 'campgrow', 'map', 'wildlife', 'zombies', 'military', 'lore', 'birds', 'particles', 'snowfall', 'treefx', 'lightshafts', 'weaponbar', 'vehicledamage', 'frostfx', 'drift', 'save', 'menu', 'hordes', 'traffic', 'postfx', 'samples', 'audio'];
+const MODULES = ['animstyle', 'world', 'landmarks', 'poi', 'weather', 'aurora', 'skyfx', 'vehicle', 'player', 'weapons', 'tracks', 'survival', 'camera', 'hud', 'compass', 'camp', 'npcs', 'trader', 'campgrow', 'map', 'wildlife', 'zombies', 'military', 'lore', 'birds', 'particles', 'snowfall', 'treefx', 'lightshafts', 'weaponbar', 'vehicledamage', 'frostfx', 'drift', 'save', 'menu', 'hordes', 'traffic', 'postfx', 'samples', 'lodcull', 'audio'];
 
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -56,6 +56,10 @@ for (const name of MODULES) {
   }
 }
 
+// static batching: merge every group flagged userData.static into one mesh per material
+const { bake } = await import('./bake.js');
+for (const o of [...scene.children]) if (o.userData.static) bake(o);
+
 document.getElementById('go').addEventListener('click', () => {
   document.getElementById('start').style.display = 'none';
   game.started = true;
@@ -70,5 +74,21 @@ renderer.setAnimationLoop(() => {
     if (!mod.update || (game.paused && name !== 'menu' && name !== 'audio')) continue;   // music keeps playing in the pause menu
     try { mod.update(game, dt); } catch (e) { console.error(name, e); mod.update = null; }
   }
-  if (game.render) game.render(); else renderer.render(scene, camera);
+  // a render error must never freeze the game: log it once, fall back to a plain render
+  try { if (game.render) game.render(); else renderer.render(scene, camera); }
+  catch (e) {
+    if (!game._renderErr) { game._renderErr = true; console.error('render error (falling back):', e); }
+    try { renderer.setRenderTarget(null); renderer.render(scene, camera); } catch { /* next frame */ }
+  }
+});
+
+// GPU reset (driver timeout, out of memory): save, tell the player, reload cleanly
+renderer.domElement.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  try { game.save?.(); } catch { /* ignore */ }
+  const m = document.createElement('div');
+  m.textContent = 'Grafik sürücüsü sıfırlandı — oyun kaydedildi, yeniden yükleniyor…';
+  m.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:#05080ce6;color:#e8eef6;font:16px system-ui;z-index:99';
+  document.body.appendChild(m);
+  setTimeout(() => location.reload(), 2500);
 });

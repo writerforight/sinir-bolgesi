@@ -18,7 +18,7 @@ export function init(game) {
     }
     const a=pts[(n*31)%pts.length]; return {x:a.x+12,y:world.heightAt(a.x+12,a.z),z:a.z,yaw:0};
   }
-  function site(label,n) { const q=place(n), g=new THREE.Group(); g.position.set(q.x,q.y,q.z); g.rotation.y=q.yaw; scene.add(g); pois.push({x:q.x,z:q.z,label});
+  function site(label,n) { const q=place(n), g=new THREE.Group(); g.position.set(q.x,q.y,q.z); g.rotation.y=q.yaw; g.userData.static=true; scene.add(g); pois.push({x:q.x,z:q.z,label});
     const add=(geo,m,x,y,z,sx=1,sy=1,sz=1,coll=true)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;g.add(o);if(coll)world.addCollider({x:q.x+x,z:q.z+z,y:q.y+y,r:Math.max(sx,sz)*0.55});return o;};
     return {q,add}; }
   // Gas station

@@ -23,7 +23,7 @@ export function init(game) {
     uniforms: { uTime: { value: 0 }, uAlpha: { value: 0 }, uColor: { value: GOLD } },
     vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
     fragmentShader: `uniform float uTime; uniform float uAlpha; uniform vec3 uColor; varying vec2 vUv; void main(){ float edge=pow(max(0.0,1.0-abs(vUv.x*2.0-1.0)),2.0); float ends=smoothstep(0.0,0.16,vUv.y)*(1.0-smoothstep(0.72,1.0,vUv.y)); float pulse=0.82+0.18*sin(uTime*0.55+vUv.y*5.0); float a=uAlpha*edge*ends*pulse; gl_FragColor=vec4(uColor,a); }`,
-    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: true, side: THREE.DoubleSide,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide,   // fog:true on a ShaderMaterial without fog uniforms throws every frame and freezes rendering
   });
   for (let i=0;i<COUNT;i++) {
     const mesh=new THREE.Mesh(geometry,material);

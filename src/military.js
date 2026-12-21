@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bake } from './bake.js';
 import { buildMilitary } from './militaryModels.js';
 import { loadLibrary, makeCharacter } from './charanim.js';
 import { loadGuns, makeGun } from './gunAssets.js';
@@ -15,10 +16,11 @@ const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 export function init(game) {
   const w = game.world, scene = game.scene;
   const M = game.military = { soldiers: [], targets: [], hostileT: 0, warnT: 0, inZone: null, countdown: 0, towers: [], attackT: 60 };
-  const place = (obj, x, z, rot = 0, collide = 0) => {
+  const staticRoot = new THREE.Group(); scene.add(staticRoot);   // fences, barracks, signs… baked into a few meshes
+  const place = (obj, x, z, rot = 0, collide = 0, dynamic = false) => {
     obj.position.set(x, w.heightAt(x, z), z); obj.rotation.y = rot;
     obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    scene.add(obj);
+    (dynamic ? scene : staticRoot).add(obj);
     if (collide) w.addCollider({ x, z, y: obj.position.y, r: collide });
     return obj;
   };
@@ -32,7 +34,8 @@ export function init(game) {
   }
   // fence posts as a thin collider ring (players and zombies can't walk through)
   for (let i = -half; i <= half; i += 4) for (const [x, z] of [[bx + i, bz - half], [bx + i, bz + half], [bx + half, bz + i], ...(Math.abs(i) > 8 ? [[bx - half, bz + i]] : [])]) w.addCollider({ x, z, y: 0, r: 1.6 });
-  M.gate = place(buildMilitary('gate'), bx - half, bz, Math.PI / 2, 0);
+  M.gate = place(buildMilitary('gate'), bx - half, bz, Math.PI / 2, 0, true);
+  if (M.gate.userData.arm) M.gate.userData.arm.userData.keep = true;
   place(buildMilitary('barracks'), bx + 8, bz - 14, 0, 6.5);
   place(buildMilitary('barracks'), bx + 8, bz + 14, 0, 6.5);
   place(buildMilitary('tent'), bx - 14, bz + 18, 0.3, 3.5);
@@ -41,14 +44,15 @@ export function init(game) {
   place(buildMilitary('sandbags'), bx - half - 4, bz - 9, Math.PI / 2, 1.5);
   place(buildMilitary('sandbags'), bx - half - 4, bz + 9, Math.PI / 2, 1.5);
   for (const [dx, dz] of [[-half + 3, -half + 3], [half - 3, half - 3]]) {
-    const t = place(buildMilitary('watchtower'), bx + dx, bz + dz, 0, 2.2);
+    const t = place(buildMilitary('watchtower'), bx + dx, bz + dz, 0, 2.2, true);
     M.towers.push(t);
   }
   for (const [dx, dz] of [[-20, 0], [20, 22], [20, -22]]) place(buildMilitary('floodlight'), bx + dx, bz + dz, 0, 0.6);
   // quarantine signs on a ring around the zone
   for (let a = 0; a < 6.28; a += 0.7) place(buildMilitary('sign'), bx + Math.cos(a) * (BASE.zone + 8), bz + Math.sin(a) * (BASE.zone + 8), -a - Math.PI / 2, 0);
   // lone towers on the valley rim
-  for (const [x, z] of TOWERS) M.towers.push(place(buildMilitary('watchtower'), x, z, Math.atan2(-x, -z), 2.2));
+  for (const [x, z] of TOWERS) M.towers.push(place(buildMilitary('watchtower'), x, z, Math.atan2(-x, -z), 2.2, true));
+  bake(staticRoot);
   (w.pois ||= []).push({ x: bx, z: bz, label: 'KARANTİNA ÜSSÜ' }, ...TOWERS.map(([x, z]) => ({ x, z, label: 'gözetleme kulesi' })));
 
   // one real spotlight follows the nearest tower at night; every tower gets a visible beam cone
@@ -56,7 +60,8 @@ export function init(game) {
   for (const t of M.towers) {
     const beam = new THREE.Mesh(new THREE.ConeGeometry(6, 50, 12, 1, true), new THREE.MeshBasicMaterial({ color: '#e8f0ff', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     beam.geometry.translate(0, -25, 0);
-    const piv = new THREE.Group(); piv.add(beam);
+    const piv = new THREE.Group(); piv.add(beam); piv.userData.keep = true;
+    bake(t);   // the tower itself is static; its searchlight pivot is kept
     piv.position.y = (t.userData.platformY || 8) + 1.2;
     t.add(piv);
     t.userData.beam = beam; t.userData.pivot = piv; t.userData.sweep = Math.random() * 6;

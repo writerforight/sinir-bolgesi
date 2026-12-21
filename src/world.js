@@ -254,6 +254,22 @@ export function init(game) {
 
   // ---------- vegetation: six tree types, placed once for the whole map, drawn per chunk ----------
   const TREE = buildTreeGeometries();
+  // far LOD: a 2-cone low-poly tree (~40 triangles) with a snow cap, used beyond the nearest ring
+  const LITE = (() => {
+    const parts = [];
+    const c1 = new THREE.ConeGeometry(1.8, 4.2, 6, 1); c1.translate(0, 3.0, 0);
+    const c2 = new THREE.ConeGeometry(1.1, 2.6, 6, 1); c2.translate(0, 5.0, 0);
+    const tr = new THREE.CylinderGeometry(0.2, 0.28, 1.4, 5); tr.translate(0, 0.7, 0);
+    const out = [], col = [];
+    for (const [g, c] of [[tr, [0.3, 0.22, 0.17]], [c1, [0.16, 0.3, 0.24]], [c2, [0.85, 0.89, 0.93]]]) {
+      const n = g.toNonIndexed(); const p = n.attributes.position;
+      for (let i = 0; i < p.count; i++) { out.push(p.getX(i), p.getY(i), p.getZ(i)); col.push(...c); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.computeVertexNormals(); return g;
+  })();
+  const liteMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 });
   const vegMats = {};
   for (const k of Object.keys(TREE)) vegMats[k] = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
   const rand = rng(1337);
@@ -282,14 +298,20 @@ export function init(game) {
   for (const t of veg) { const k = chunkKey(t.x, t.z); (vegByChunk.get(k) || vegByChunk.set(k, []).get(k)).push(t); }
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), v = new THREE.Vector3();
   const e3 = new THREE.Euler();
-  function loadChunk(cx, cz) {
-    const key = `${cx},${cz}`;
-    if (chunks.has(key)) return;
-    const mesh = new THREE.Mesh(patch(cx * CSEG, cz * CSEG, CSEG, 1), terrainMat);
-    mesh.receiveShadow = true;
-    scene.add(mesh);
+  function buildVeg(key, lite) {
     const groups = {}, meshes = [];
-    for (const t of vegByChunk.get(key) || []) (groups[t.kind] ||= []).push(t);
+    const list = vegByChunk.get(key) || [];
+    if (lite) {
+      // distant ring: 40% of the conifers as cheap trees, no shadows
+      const keep = list.filter((t, i) => (t.kind === 'spruce' || t.kind === 'pineTall' || t.kind === 'youngFir') && i % 5 < 2);
+      if (keep.length) {
+        const im = new THREE.InstancedMesh(LITE, liteMat, keep.length);
+        keep.forEach((t, i) => { q.setFromEuler(e3.set(0, t.rot, 0)); m.compose(v.set(t.x, t.y - 0.15, t.z), q, s.setScalar(t.s * (t.kind === 'pineTall' ? 1.6 : t.kind === 'youngFir' ? 0.5 : 1.05))); im.setMatrixAt(i, m); });
+        im.computeBoundingSphere(); scene.add(im); meshes.push(im);
+      }
+      return meshes;
+    }
+    for (const t of list) (groups[t.kind] ||= []).push(t);
     for (const [kind, list] of Object.entries(groups)) {
       const im = new THREE.InstancedMesh(TREE[kind].geometry, vegMats[kind], list.length);
       list.forEach((t, i) => { q.setFromEuler(e3.set(t.lean, t.rot, t.lean * 0.5)); m.compose(v.set(t.x, t.y - 0.15, t.z), q, s.setScalar(t.s)); im.setMatrixAt(i, m); });
@@ -297,7 +319,19 @@ export function init(game) {
       im.computeBoundingSphere();
       scene.add(im); meshes.push(im);
     }
-    chunks.set(key, { mesh, veg: meshes });
+    return meshes;
+  }
+  function loadChunk(cx, cz, lite) {
+    const key = `${cx},${cz}`;
+    const have = chunks.get(key);
+    if (have) {
+      if (have.lite !== lite) { for (const im of have.veg) { scene.remove(im); im.dispose(); } have.veg = buildVeg(key, lite); have.lite = lite; }
+      return;
+    }
+    const mesh = new THREE.Mesh(patch(cx * CSEG, cz * CSEG, CSEG, 1), terrainMat);
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    chunks.set(key, { mesh, veg: buildVeg(key, lite), lite });
   }
   function unloadChunk(key) {
     const c = chunks.get(key);
@@ -309,11 +343,11 @@ export function init(game) {
     const ccx = Math.floor((pos.x + SIZE / 2) / CSIZE), ccz = Math.floor((pos.z + SIZE / 2) / CSIZE);
     for (let dz = -LOAD_R; dz <= LOAD_R; dz++) for (let dx = -LOAD_R; dx <= LOAD_R; dx++) {
       const cx = ccx + dx, cz = ccz + dz;
-      if (cx >= 0 && cz >= 0 && cx < CHUNKS && cz < CHUNKS) loadChunk(cx, cz);
+      if (cx >= 0 && cz >= 0 && cx < CHUNKS && cz < CHUNKS) loadChunk(cx, cz, Math.max(Math.abs(dx), Math.abs(dz)) >= 2);
     }
     for (const key of [...chunks.keys()]) {
       const [cx, cz] = key.split(',').map(Number);
-      if (Math.abs(cx - ccx) > LOAD_R + 1 || Math.abs(cz - ccz) > LOAD_R + 1) unloadChunk(key);
+      if (Math.abs(cx - ccx) > LOAD_R || Math.abs(cz - ccz) > LOAD_R) unloadChunk(key);
     }
   }
   streamChunks(new THREE.Vector3(0, 0, 0));
@@ -348,6 +382,7 @@ export function init(game) {
     const y = Math.min(heightAt(x - 3, z - 3), heightAt(x + 3, z + 3), heightAt(x - 3, z + 3), heightAt(x + 3, z - 3));
     cab.position.set(x, y, z);
     cab.rotation.y = hash(x, z) * 6.28;
+    cab.userData.static = true;
     scene.add(cab);
     cabins.push({ x, z, y, obj: cab });
     trees.push({ x, z, y, r: 3.6, cabin: true });
