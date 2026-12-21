@@ -1,7 +1,7 @@
 window.DURUM = {
   "proje": "Sınır Bölgesi — karlı açık dünya",
-  "simdi": "14:58 · Döngü bitti. Oyunu ./oyna.sh ile aç.",
-  "faz": "Döngü bitti — M4 silahlar, M5 zombi türleri + sürü gecesi, M6 NPC/tüccar/kamp, yol, derin kar, aurora, gökyüzü, ışık, 7 sefer",
+  "simdi": "16:45 · Döngü bitti — yol haritasının 7 adımı tamam",
+  "faz": "Yol haritası tamam: harita 2x+chunk, ağaçlar, askerler, silah modelleri/sesleri, hikâye + 10 sefer",
   "gorevler": [
     {"id": 50, "baslik": "Kamp büyümesi, araç hasarı, derin kar, ışık huzmeleri, silah çubuğu, buz/nefes, renk tonu", "sahip": "chatgpt", "durum": "bitti"},
     {"id": 51, "baslik": "Sürü gecesi (her 3. gece), 7 seferlik zincir", "sahip": "claude", "durum": "bitti"},
@@ -43,6 +43,7 @@ window.DURUM = {
     {"id": 16, "baslik": "Tarayıcı testçisi: ChatGPT'nin modüllerini oynayıp coord/shared/PLAYTEST_LOG.md'ye yaz", "sahip": "claude", "durum": "bitti"}
   ],
   "gunluk": [
+    {"zaman": "2026-12-21 16:45", "ajan": "claude", "metin": "Döngü bitti: 7 adımın hepsi. Headless testte 40 modül hatasız; gizli 3 hata (hayvanlar, kayıtlar, sefer 9-10) bulunup düzeltildi."},
     {"zaman": "2026-12-21 14:58", "ajan": "claude", "metin": "1 saatlik döngü bitti. 33 modül, son regresyon hatasız (~7 ms/kare). ChatGPT 20+ iş yaptı (modeller, sesler, efektler, UI, seferler)."},
     {"zaman": "2026-12-21 14:12", "ajan": "claude", "metin": "Loop: M4 silahlar, M5 zombi türleri, M6 NPC davranışı, yol ve yumuşak kar bitti. ChatGPT paralelde: NPC modelleri, takas ekranı, ağaç karı, gez-arpacık."},
     {"zaman": "2026-12-21 13:49", "ajan": "claude", "metin": "M3 bitti: FPS modu (V) elde tüfekle; karakter nefes/eğilme/geri tepme/şarjör/bayılma animasyonları; zombi modu (gece varsayılan, menüden ayarlanır); ChatGPT: hayvan yürüyüş/dörtnala/otlama/ölüm animasyonları + şarjör ve zombi sesleri. Regresyon: hata yok, ~6 ms/kare."},
