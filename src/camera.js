@@ -54,6 +54,7 @@ function onFoot(game, dt) {
 }
 
 export function update(game, dt) {
+  if (game.debugCam) return;                 // console/testing: camera placed by hand
   if (!game.started) {
     // title screen: slow orbit around the truck
     const b = game.vehicle.body.position, a = performance.now() * 0.00006;

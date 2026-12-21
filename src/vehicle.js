@@ -9,7 +9,7 @@ const INERTIA = new THREE.Vector3(
   MASS / 3 * (HALF.x ** 2 + HALF.z ** 2),
   MASS / 3 * (HALF.x ** 2 + HALF.y ** 2),
 );
-const WHEEL_R = 0.48;
+const WHEEL_R = 0.42;
 const REST = 0.55;              // suspension rest length
 const K_SPRING = 42000;
 const C_DAMP = 3800;
@@ -21,8 +21,9 @@ const GRAV = 9.81;
 const SUBSTEPS = 4;
 
 const MOUNTS = [               // local wheel mounts (x, y, z); front is -z
-  [-0.98, -0.15, -1.45, true], [0.98, -0.15, -1.45, true],
-  [-0.98, -0.15, 1.35, false], [0.98, -0.15, 1.35, false],
+  // aligned with the wheel arches of the CC0 pickup art (scale 2.35)
+  [-0.87, -0.1, -1.43, true], [0.87, -0.1, -1.43, true],
+  [-0.87, -0.1, 1.22, false], [0.87, -0.1, 1.22, false],
 ];
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3();
@@ -44,6 +45,7 @@ export function init(game) {
     art.add(pickup);
     pickup.traverse(o => {
       if (!o.isMesh) return;
+      cutOutWheels(o.geometry);   // the art's wheels are baked in; ours spin and travel with the suspension
       o.castShadow = true;
       o.receiveShadow = true;
       if (o.material) { o.material.roughness = 0.72; o.material.metalness = 0.12; }
@@ -51,9 +53,7 @@ export function init(game) {
     // Keep headlights and brake lamps from the imported mesh, while simulating the wheels separately.
     body.clear();
     body.add(art);
-    // The CC0 pickup carries its own wheel geometry. Keep simulated wheels hidden while its
-    // static art is active; suspension and steering remain fully simulated underneath.
-    for (const w of wheels) w.mesh.visible = false;
+
     const head = new THREE.SpotLight('#ffe8c0', 40, 60, 0.55, 0.6, 1.4);
     head.position.set(0, -0.25, -2.05);
     head.target.position.set(0, -0.75, -12);
@@ -273,6 +273,23 @@ function placeWheels(v, dt = 0) {
     if (w.front) w.mesh.quaternion.multiply(_q.setFromAxisAngle(_v.set(0, 1, 0), v.steer));
     w.mesh.quaternion.multiply(_q.setFromAxisAngle(_v.set(1, 0, 0), -w.spin));
   }
+}
+
+// Remove the tyre/rim triangles from the merged pickup mesh (source units, before scaling).
+function cutOutWheels(geo) {
+  const centres = [[-0.517], [0.608]], R = 0.19, X = 0.29, YC = -0.24;
+  const pos = geo.attributes.position, idx = geo.index;
+  if (!idx) return;
+  const keep = [];
+  const a = idx.array;
+  for (let t = 0; t < a.length; t += 3) {
+    let cx = 0, cy = 0, cz = 0;
+    for (let k = 0; k < 3; k++) { cx += pos.getX(a[t + k]); cy += pos.getY(a[t + k]); cz += pos.getZ(a[t + k]); }
+    cx /= 3; cy /= 3; cz /= 3;
+    const inWheel = Math.abs(cx) > X && centres.some(([zc]) => Math.hypot(cy - YC, cz - zc) < R);
+    if (!inWheel) keep.push(a[t], a[t + 1], a[t + 2]);
+  }
+  geo.setIndex(keep);
 }
 
 // ---------- models ----------
