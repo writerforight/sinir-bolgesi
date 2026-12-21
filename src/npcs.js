@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { loadLibrary, makeCharacter, addProps, PALETTES } from './charanim.js';
 
 // Friendly NPCs: a trader at the camp, survivors stranded at far cabins, and companions.
 // Walk up to a stranded survivor and press E: they join you. G cycles orders: follow → wait → guard.
@@ -34,6 +35,17 @@ export async function init(game) {
     p.y = game.world.heightAt(p.x, p.z);
     addNpc(game, make(i), p, { role: 'stranded', name: ['Mira', 'Kerem', 'Aleks'][i] });
   });
+
+  // rigged bodies for everyone once the animation library is loaded
+  loadLibrary().then(lib => N.list.forEach((n, i) => {
+    const pal = n.role === 'trader' ? { top: '#6b4a32', pants: '#3a3128', boots: '#241f1b', skin: '#c99a76', hands: '#3a2f27', accent: '#d8cbb0' } : PALETTES.survivor[i % 3];
+    const ch = makeCharacter(lib, pal);
+    addProps(ch, 'survivor');
+    for (const c of [...n.obj.children]) if (c !== n.gun) c.visible = false;
+    n.obj.add(ch.root);
+    if (n.gun) { ch.bones.handR.add(n.gun); n.gun.position.set(0.02, 0.08, 0.03); n.gun.rotation.set(Math.PI / 2, 0, Math.PI); }
+    n.rig = ch;
+  }));
 
   // speech bubbles
   const layer = document.createElement('div');
@@ -133,7 +145,8 @@ export function update(game, dt) {
     }
     pos.y = w.heightAt(pos.x, pos.z);
     const adt = game.anim ? game.anim.gate(n, dt) : dt;
-    if (adt) animate(n, adt);
+    if (n.rig) rigNpc(game, n, adt);
+    else if (adt) animate(n, adt);
     bubble(game, n, dt);
   }
 }
@@ -159,6 +172,7 @@ function combat(game, n, dt) {
   if (Math.random() < 0.6 + Math.max(0, (20 - bd) / 40)) best.onHit?.(0.9, best.center.clone(), dir);
   const muzzle = n.gun ? n.gun.localToWorld(new THREE.Vector3(0, 0, -0.75)) : pos.clone().setY(pos.y + 1.4);
   game.events.emit('shot', { origin: muzzle, dir, hit: true, point: best.center.clone(), ground: false, weapon: 'rifle', npc: true });
+  n.rig?.animator.play('Pistol_Shoot', { speed: 1.4 });
 }
 
 function animate(n, dt) {
@@ -179,6 +193,19 @@ function animate(n, dt) {
     if (n.gun) { n.gun.position.set(0.25, 1.05, -0.15); n.gun.rotation.set(0.9, 0, 0.2); }
   }
   if (r.head) r.head.rotation.y = Math.sin(n.breath * 0.4) * 0.3;
+}
+
+function rigNpc(game, n, adt) {
+  const A = n.rig.animator;
+  const near = n.obj.position.distanceTo(game.player?.onFoot ? game.player.position : game.vehicle.body.position) < 6;
+  const uf = !(n.aim > 0);                            // aiming takes the upper body away from the base clip
+  if (n.speed > 4) A.setBase('Jog_Fwd_Loop', { speed: n.speed / 4.2, upperFromBase: uf });
+  else if (n.speed > 0.3) A.setBase('Walk_Loop', { speed: n.speed / 1.6, upperFromBase: uf });
+  else if (n.waving) A.setBase('Idle_Rail_Call');
+  else if (n.role === 'trader') A.setBase(near ? 'Idle_Talking_Loop' : 'Idle_FoldArms_Loop');
+  else A.setBase('Idle_Loop', { upperFromBase: uf });
+  A.setUpper(n.aim > 0 ? 'Pistol_Aim_Neutral' : null);
+  if (adt) A.update(adt);
 }
 
 function say(n, text) { n.say = text; n.bubbleT = 4; }
