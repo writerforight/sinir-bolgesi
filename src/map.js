@@ -28,6 +28,14 @@ export function init(game) {
     img.data[o] = r * k; img.data[o + 1] = g * k; img.data[o + 2] = bl * k; img.data[o + 3] = 255;
   }
   b.putImageData(img, 0, 0);
+  // road: a dark line with a light core, like a printed trail map
+  if (w.road) {
+    for (const [col, lw] of [['rgba(80,60,45,0.9)', 4], ['rgba(250,240,220,0.95)', 1.6]]) {
+      b.strokeStyle = col; b.lineWidth = lw; b.lineJoin = 'round'; b.beginPath();
+      w.road.points.forEach((q, i) => { const X = (q.x / size + 0.5) * PX, Y = (q.z / size + 0.5) * PX; i ? b.lineTo(X, Y) : b.moveTo(X, Y); });
+      b.closePath(); b.stroke();
+    }
+  }
   // forests as small green dots
   b.fillStyle = 'rgba(60,100,80,0.55)';
   for (const t of w.trees) if (!t.cabin && !t.rock && !t.camp) b.fillRect((t.x / size + 0.5) * PX - 0.7, (t.z / size + 0.5) * PX - 0.7, 1.6, 1.6);

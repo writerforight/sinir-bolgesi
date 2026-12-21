@@ -78,28 +78,62 @@ export function init(game) {
   sun.shadow.normalBias = 0.04;
   scene.add(sun, sun.target);
 
-  // ---------- terrain ----------
+  const heightAtLate = (x, z) => heightAt(x, z);   // heightAt is a function declaration below (hoisted)
+  // ---------- road: a winding packed-snow track that links camp, cabins and landmarks ----------
+  const ROUTE = [[0, 0], [20, -16], [40, -22], [72, -8], [98, 40], [96, 78], [140, 128], [80, 156], [0, 128], [-60, 118], [-122, 112], [-160, 60], [-152, -30], [-110, -110], [-62, -158], [10, -130], [36, -60], [30, -24]];
+  const curve = new THREE.CatmullRomCurve3(ROUTE.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal');
+  const roadPts = curve.getSpacedPoints(Math.round(curve.getLength() / 2));
+  // smooth the road's own height so it rolls gently instead of copying every bump
+  const rawH = roadPts.map(q => heightRaw(q.x, q.z));
+  roadPts.forEach((q, i) => {
+    let sum = 0, n = 0;
+    for (let k = -10; k <= 10; k++) { sum += rawH[(i + k + rawH.length) % rawH.length]; n++; }
+    q.y = sum / n;
+  });
+  const RC = 10, roadGrid = new Map();
+  roadPts.forEach((q, i) => { const k = `${Math.floor(q.x / RC)},${Math.floor(q.z / RC)}`; (roadGrid.get(k) || roadGrid.set(k, []).get(k)).push(i); });
+  function roadNear(x, z) {            // → { d, i } distance to the nearest road sample
+    const gx = Math.floor(x / RC), gz = Math.floor(z / RC);
+    let best = 1e9, bi = -1;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      for (const i of roadGrid.get(`${gx + a},${gz + b}`) || []) { const d = Math.hypot(roadPts[i].x - x, roadPts[i].z - z); if (d < best) { best = d; bi = i; } }
+    }
+    return { d: best, i: bi };
+  }
+  const onRoad = (x, z) => roadNear(x, z).d < 2.6;
+
+  // ---------- terrain: smooth, soft snow; rock stays faceted on the steep faces ----------
   const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
   geo.rotateX(-Math.PI / 2);
   const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) p.setY(i, heightRaw(p.getX(i), p.getZ(i)));
-  geo.computeVertexNormals();
-  const tg = geo.toNonIndexed();           // flat shading with per-face colors
-  tg.computeVertexNormals();
-  const tp = tg.attributes.position, tn = tg.attributes.normal;
-  const cols = new Float32Array(tp.count * 3);
-  const snow = new THREE.Color('#f3f6fb'), snowShade = new THREE.Color('#d6e0ec'), rock = new THREE.Color('#6f7479'), rockDark = new THREE.Color('#55595e');
-  const c = new THREE.Color();
-  for (let i = 0; i < tp.count; i += 3) {
-    const ny = tn.getY(i);
-    const x = tp.getX(i), z = tp.getZ(i);
-    const n = vnoise(x * 0.15, z * 0.15);
-    if (ny < 0.78) c.copy(rock).lerp(rockDark, n);
-    else c.copy(snow).lerp(snowShade, n * 0.6 + (1 - ny) * 1.5);
-    for (let k = 0; k < 3; k++) { cols[(i + k) * 3] = c.r; cols[(i + k) * 3 + 1] = c.g; cols[(i + k) * 3 + 2] = c.b; }
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i);
+    let h = heightRaw(x, z);
+    const r = roadNear(x, z);
+    if (r.i >= 0 && r.d < 9) {                                   // cut the road bed into the slope
+      const k = 1 - THREE.MathUtils.smoothstep(r.d, 3.5, 9);
+      h = h + (roadPts[r.i].y - 0.15 - h) * k;
+    }
+    p.setY(i, h);
   }
-  tg.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-  const terrain = new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 }));
+  geo.computeVertexNormals();
+  const pn = geo.attributes.normal;
+  const cols = new Float32Array(p.count * 3);
+  const snow = new THREE.Color('#f4f7fc'), snowBlue = new THREE.Color('#dbe6f3'), snowWarm = new THREE.Color('#fbf8f2'), rock = new THREE.Color('#6f7479'), rockDark = new THREE.Color('#55595e');
+  const c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const ny = pn.getY(i), x = p.getX(i), z = p.getZ(i);
+    const n = vnoise(x * 0.11, z * 0.11), n2 = vnoise(x * 0.5 + 9, z * 0.5);
+    if (ny < 0.74) c.copy(rock).lerp(rockDark, n);
+    else {
+      // wind-shaped snow: drifts are bluer in the hollows, crests catch a warm tint
+      c.copy(snow).lerp(snowBlue, THREE.MathUtils.clamp(n * 0.55 + (1 - ny) * 2.2, 0, 1)).lerp(snowWarm, Math.max(0, n2 - 0.6));
+      if (ny < 0.84) c.lerp(rock, (0.84 - ny) * 3);                // rock showing through on steeper banks
+    }
+    cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const terrain = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 }));
   terrain.receiveShadow = true;
   scene.add(terrain);
 
@@ -146,6 +180,48 @@ export function init(game) {
     return out.normalize();
   }
 
+  // road surface: a ribbon that hugs the ground, with tyre ruts painted into a small texture
+  {
+    const W = 2.4, pos = [], uv = [], idx = [];
+    let along = 0;
+    for (let i = 0; i <= roadPts.length; i++) {
+      const q = roadPts[i % roadPts.length], qn = roadPts[(i + 1) % roadPts.length];
+      const t = new THREE.Vector3(qn.x - q.x, 0, qn.z - q.z).normalize();
+      const sx = -t.z, sz = t.x;
+      for (const side of [-1, 1]) {
+        const x = q.x + sx * W * side, z = q.z + sz * W * side;
+        pos.push(x, 0, z); uv.push(side < 0 ? 0 : 1, along / 6);
+      }
+      if (i > 0) { const a = (i - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      along += i < roadPts.length ? q.distanceTo(qn) : 0;
+    }
+    const rg = new THREE.BufferGeometry();
+    rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    rg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    rg.setIndex(idx);
+    const rp = rg.attributes.position;
+    for (let i = 0; i < rp.count; i++) rp.setY(i, heightAtLate(rp.getX(i), rp.getZ(i)) + 0.05);
+    rg.computeVertexNormals();
+    const road = new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ map: roadTexture(), roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    road.receiveShadow = true;
+    scene.add(road);
+    // orange snow poles every ~24 m, alternating sides: they mark the road in a storm
+    const poleGeo = new THREE.CylinderGeometry(0.04, 0.05, 1.8, 5); poleGeo.translate(0, 0.9, 0);
+    const poles = new THREE.InstancedMesh(poleGeo, new THREE.MeshStandardMaterial({ color: '#ff7a2a', emissive: '#5a1d00', roughness: 0.5 }), Math.ceil(roadPts.length / 12));
+    let pc = 0;
+    const m4 = new THREE.Matrix4();
+    for (let i = 0; i < roadPts.length; i += 12) {
+      const q = roadPts[i], qn = roadPts[(i + 1) % roadPts.length];
+      const t = new THREE.Vector3(qn.x - q.x, 0, qn.z - q.z).normalize(), side = (i / 12) % 2 ? 1 : -1;
+      const x = q.x - t.z * 3.4 * side, z = q.z + t.x * 3.4 * side;
+      m4.makeTranslation(x, heightAtLate(x, z) - 0.1, z);
+      poles.setMatrixAt(pc++, m4);
+    }
+    poles.count = pc;
+    poles.castShadow = true;
+    scene.add(poles);
+  }
+
   // ---------- trees (instanced) ----------
   const trunkGeo = new THREE.CylinderGeometry(0.18, 0.28, 1.6, 6); trunkGeo.translate(0, 0.8, 0);
   const foliage = mergeCones([
@@ -157,7 +233,7 @@ export function init(game) {
   for (let tries = 0; trees.length < MAXT && tries < 20000; tries++) {
     const x = (rand() - 0.5) * SIZE * 0.92, z = (rand() - 0.5) * SIZE * 0.92;
     const r = Math.hypot(x, z);
-    if (r < 22 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r * 1.15) continue;
+    if (r < 22 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r * 1.15 || roadNear(x, z).d < 7) continue;
     const forest = fbm(x * 0.012 + 40, z * 0.012 - 9, 3);
     if (forest < 0.47 && rand() > 0.06) continue;
     if (normalAt(x, z).y < 0.82) continue;
@@ -181,7 +257,7 @@ export function init(game) {
     const dead = [];
     for (let tries = 0; dead.length < 160 && tries < 4000; tries++) {
       const x = (rand() - 0.5) * SIZE * 0.9, z = (rand() - 0.5) * SIZE * 0.9;
-      if (Math.hypot(x, z) < 30 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r * 1.1 || normalAt(x, z).y < 0.85) continue;
+      if (Math.hypot(x, z) < 30 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r * 1.1 || normalAt(x, z).y < 0.85 || roadNear(x, z).d < 6) continue;
       dead.push({ x, z, y: heightAt(x, z), s: 0.8 + rand() * 0.7, rot: rand() * 6.28, lean: (rand() - 0.5) * 0.25 });
     }
     const deadMesh = new THREE.InstancedMesh(deadGeo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 }), dead.length);
@@ -208,7 +284,7 @@ export function init(game) {
     const bushes = [];
     for (let tries = 0; bushes.length < 420 && tries < 6000; tries++) {
       const x = (rand() - 0.5) * SIZE * 0.9, z = (rand() - 0.5) * SIZE * 0.9;
-      if (Math.hypot(x, z) < 14 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r || normalAt(x, z).y < 0.85) continue;
+      if (Math.hypot(x, z) < 14 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r || normalAt(x, z).y < 0.85 || roadNear(x, z).d < 4) continue;
       if (fbm(x * 0.012 + 40, z * 0.012 - 9, 3) < 0.42 && rand() > 0.3) continue;   // mostly at forest edges
       bushes.push({ x, z, y: heightAt(x, z), s: 0.35 + rand() * 0.55, rot: rand() * 6.28 });
     }
@@ -230,7 +306,7 @@ export function init(game) {
   const rocks = [];
   for (let i = 0; i < 220; i++) {
     const x = (rand() - 0.5) * SIZE * 0.9, z = (rand() - 0.5) * SIZE * 0.9;
-    if (Math.hypot(x, z) < 25 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r) continue;
+    if (Math.hypot(x, z) < 25 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r || roadNear(x, z).d < 5) continue;
     rocks.push({ x, z, y: heightAt(x, z), s: 0.5 + rand() * rand() * 3.2, rot: rand() * 6.28 });
   }
   const rockMesh = new THREE.InstancedMesh(rockGeo, new THREE.MeshStandardMaterial({ color: '#80858b', flatShading: true, roughness: 1 }), rocks.length);
@@ -274,7 +350,7 @@ export function init(game) {
     return out;
   }
 
-  game.world = { sky, size: SIZE, lake: LAKE, onIce, addCollider, heightAt, normalAt, trees, cabins, collidersNear, sun, hemi, terrain, fbm, vnoise };
+  game.world = { sky, road: { points: roadPts, onRoad, near: roadNear }, onRoad, size: SIZE, lake: LAKE, onIce, addCollider, heightAt, normalAt, trees, cabins, collidersNear, sun, hemi, terrain, fbm, vnoise };
 }
 
 export function update(game) {
@@ -319,6 +395,26 @@ function mergeSimple(parts) {
   out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   out.computeVertexNormals();
   return out;
+}
+
+function roadTexture() {
+  // packed snow with two darker tyre ruts and a speckle of grit
+  const c = document.createElement('canvas'); c.width = 64; c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = '#c2c7cf'; x.fillRect(0, 0, 64, 256);
+  for (let i = 0; i < 500; i++) { x.fillStyle = `rgba(${90 + Math.random() * 40},${85 + Math.random() * 30},${80},${Math.random() * 0.25})`; x.fillRect(Math.random() * 64, Math.random() * 256, 1.5, 1.5); }
+  for (const cx of [17, 47]) {
+    const g = x.createLinearGradient(cx - 7, 0, cx + 7, 0);
+    g.addColorStop(0, 'rgba(95,100,112,0)'); g.addColorStop(0.5, 'rgba(95,100,112,0.75)'); g.addColorStop(1, 'rgba(95,100,112,0)');
+    x.fillStyle = g; x.fillRect(cx - 7, 0, 14, 256);
+  }
+  // soft edges blending into the snow
+  const e = x.createLinearGradient(0, 0, 64, 0);
+  e.addColorStop(0, 'rgba(244,247,252,1)'); e.addColorStop(0.12, 'rgba(244,247,252,0)'); e.addColorStop(0.88, 'rgba(244,247,252,0)'); e.addColorStop(1, 'rgba(244,247,252,1)');
+  x.fillStyle = e; x.fillRect(0, 0, 64, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
 }
 
 function mergeCones(layers) {

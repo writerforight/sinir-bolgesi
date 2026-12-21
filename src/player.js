@@ -255,9 +255,14 @@ export function update(game, dt) {
 
   // scope: after holding aim briefly, switch to first person
   p.aimTime = p.aiming && p.onFoot ? (p.aimTime || 0) + dt : 0;
-  p.scoped = p.aimTime > 0.3 && p.reloading <= 0;
-  p.model.visible = p.onFoot && (p.downed > 0 || (!p.scoped && !p.fps));
-  p.vm.visible = p.onFoot && p.fps && !p.scoped && p.downed <= 0;
+  const wdef = game.weapons?.def;
+  const hasScope = !wdef || !!wdef.scope;
+  p.scoped = hasScope && p.aimTime > 0.3 && p.reloading <= 0;
+  // weapons without a scope aim down the iron sights: first person while the right button is held
+  p.ironsight = !hasScope && !wdef?.melee && p.aiming && p.onFoot;
+  p.fpsView = p.fps || p.ironsight;
+  p.model.visible = p.onFoot && (p.downed > 0 || (!p.scoped && !p.fpsView));
+  p.vm.visible = p.onFoot && p.fpsView && !p.scoped && p.downed <= 0;
   p.ui.scope.style.display = p.scoped ? 'block' : 'none';
   p.ui.cross.style.visibility = p.scoped ? 'hidden' : 'visible';
 
@@ -277,8 +282,9 @@ export function update(game, dt) {
   if (!p.onFoot || p.downed > 0) return;
 
   // movement relative to camera yaw
-  const f = (inp.down('KeyW') ? 1 : 0) - (inp.down('KeyS') ? 1 : 0);
-  const s = (inp.down('KeyD') ? 1 : 0) - (inp.down('KeyA') ? 1 : 0);
+  const lock = p.uiLock ? 0 : 1;                // trade window open: stand still
+  const f = ((inp.down('KeyW') ? 1 : 0) - (inp.down('KeyS') ? 1 : 0)) * lock;
+  const s = ((inp.down('KeyD') ? 1 : 0) - (inp.down('KeyA') ? 1 : 0)) * lock;
   p.running = inp.down('ShiftLeft') && f > 0 && !p.aiming;
   const speed = (p.aiming ? WALK * 0.5 : p.running ? RUN : WALK) * (p.coldSlow ?? 1);
   _d.set(0, 0, 0);
@@ -378,7 +384,7 @@ function animateViewmodel(p, game, dt) {
   // hip position (right, low) → aim position (centred under the eye)
   vm.position.set(
     THREE.MathUtils.lerp(0.22, 0, a) + bobX + swayV.x,
-    THREE.MathUtils.lerp(-0.24, -0.105, a) + bobY + swayV.y - rl * 0.12 + (p.running ? -0.04 : 0),
+    THREE.MathUtils.lerp(-0.24, -(vm.userData.sightHeight ?? 0.105), a) + bobY + swayV.y - rl * 0.12 + (p.running ? -0.04 : 0),
     THREE.MathUtils.lerp(-0.42, -0.3, a) + p.kick * 0.09);
   vm.rotation.set(p.kick * 0.22 + rl * 0.5 + swayV.y * 2, swayV.x * 2 + (p.running ? 0.5 : 0), rl * 0.9 + (p.running ? 0.35 : 0));
   // the left mitten leaves the foregrip during the reload

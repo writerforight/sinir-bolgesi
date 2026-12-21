@@ -41,8 +41,8 @@ function onFoot(game, dt) {
     if (Math.abs(cam.fov - 16) > 0.05) { cam.fov += (16 - cam.fov) * Math.min(1, dt * 14); cam.updateProjectionMatrix(); }
     return;
   }
-  if (p.fps) {
-    // first person: eye height with a soft head bob; the viewmodel handles its own fov
+  if (p.fpsView ?? p.fps) {
+    // first person (also while aiming over iron sights): eye height with a soft head bob; the viewmodel handles its own fov
     const amp = p.moving ? (p.running ? 1 : 0.5) : 0;
     pos.copy(p.position);
     pos.y += 1.68 + Math.abs(Math.sin(p.walkPhase * 0.5)) * 0.04 * amp - (p.aiming ? 0.02 : 0);

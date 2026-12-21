@@ -179,7 +179,9 @@ function step(game, v, world, h) {
     const wheelSide = new THREE.Vector3().crossVectors(_n, wheelFwd).normalize().negate();
 
     const vLong = _v.dot(wheelFwd), vLat = _v.dot(wheelSide);
-    const grip = (world.onIce?.(w.worldPos.x, w.worldPos.z) ? 0.22 : 1) * (game.weather?.rutGrip ?? 1);
+    const road = world.onRoad?.(w.worldPos.x, w.worldPos.z);
+    w.onRoad = road;
+    const grip = (world.onIce?.(w.worldPos.x, w.worldPos.z) ? 0.22 : road ? 1.12 : 1) * (game.weather?.rutGrip ?? 1);
     w.onIce = grip < 1;
     const maxGrip = MU * grip * susp * (v.handbrake && !w.front ? 0.45 : 1);
 
@@ -190,7 +192,7 @@ function step(game, v, world, h) {
     if (v.throttle) fLong += (ENGINE_F / driven) * (v.enginePower ?? 1) * v.throttle * Math.max(0.25, 1 - Math.abs(v.speed) / 38);
     if (v.brake) fLong -= Math.sign(vLong) * Math.min(BRAKE_F / 4, Math.abs(vLong) * 6000);
     if (v.handbrake && !w.front) fLong -= Math.sign(vLong) * Math.min(BRAKE_F / 3, Math.abs(vLong) * 4000);
-    fLong -= vLong * 55;                                  // rolling resistance in snow
+    fLong -= vLong * (w.onRoad ? 22 : w.onIce ? 15 : 85);   // packed road rolls easy, deep snow drags
     const total = Math.hypot(fLat, fLong);
     if (total > maxGrip) {
       w.slip = Math.max(w.slip, Math.min(1, (total - maxGrip) / maxGrip));
