@@ -160,7 +160,7 @@ function fire(game) {
   }
   // nearest of: wildlife sphere, tree trunk, terrain
   let best = 400, hitTarget = null;
-  for (const t of game.wildlife?.targets || []) {
+  for (const t of [...(game.wildlife?.targets || []), ...(game.zombies?.targets || [])]) {
     if (t.alive === false) continue;
     const d = raySphere(origin, dir, t.center, t.radius);
     if (d !== null && d < best) { best = d; hitTarget = t; }

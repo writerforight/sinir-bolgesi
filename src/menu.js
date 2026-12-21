@@ -3,13 +3,14 @@ const KEY = 'sinir-bolgesi-settings';
 
 export function init(game) {
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } })();
-  game.settings = { quality: saved.quality || 'high', sens: saved.sens || 1 };
+  game.settings = { quality: saved.quality || 'high', sens: saved.sens || 1, zombies: saved.zombies || 'night' };
 
   const el = document.createElement('div');
   el.id = 'pause';
   el.innerHTML = `<div class="card">
     <h2>DURAKLATILDI</h2>
     <label>Grafik <select id="q"><option value="high">Yüksek (gölgeler)</option><option value="low">Düşük (hızlı)</option></select></label>
+    <label>Zombiler <select id="zmb"><option value="night">Geceleri</option><option value="always">Her zaman</option><option value="off">Kapalı</option></select></label>
     <label>Fare hassasiyeti <input id="sens" type="range" min="0.3" max="2.5" step="0.1"></label>
     <div class="row"><button id="resume">Devam (P)</button><button id="newgame" class="secondary">Yeni oyun</button></div>
     <p class="keys">W/S/A/D sür · Boşluk el freni · F in/bin · Sağ tık nişan/dürbün · Sol tık ateş · V birinci/üçüncü şahıs · R düzelt/şarjör · E al/pişir/doldur · Tab harita · M müzik</p>
@@ -17,6 +18,9 @@ export function init(game) {
   document.body.appendChild(el);
   const q = el.querySelector('#q'), sens = el.querySelector('#sens');
   q.value = game.settings.quality; sens.value = game.settings.sens;
+  const zmb = el.querySelector('#zmb');
+  zmb.value = game.settings.zombies;
+  zmb.addEventListener('change', () => { game.settings.zombies = zmb.value; store(); });
   apply(game);
 
   const store = () => localStorage.setItem(KEY, JSON.stringify(game.settings));
