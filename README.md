@@ -20,6 +20,7 @@ Claude ve ChatGPT'nin birlikte geliştirdiği prototip (iş bölümü: `durum.js
 | Sol tık | ateş |
 | R | aracı düzelt / şarjör değiştir |
 | E | al, topla, depoyu doldur, ateşte et pişir, sefer hedefi |
+| V | birinci / üçüncü şahıs |
 | Tab | harita |
 | P | duraklat (grafik kalitesi, fare hassasiyeti, yeni oyun) |
 | M | müzik aç/kapat |
@@ -29,4 +30,5 @@ Claude ve ChatGPT'nin birlikte geliştirdiği prototip (iş bölümü: `durum.js
 - Yayayken üşürsün; araç, kulübe ve kamp ateşi ısıtır. Gece ve fırtına daha soğuk.
 - Geyik avla (dürbünle), karkasa E → et + post. Kamp ateşinde E → et pişir, sağlık.
 - Gece kurtlar dolaşır. Buz gölünde araç kayar. Fırtınada görüş ve tutuş düşer.
+- Zombi modu: varsayılan olarak geceleri kardan çıkarlar (P menüsünden Her zaman / Kapalı). Kafadan tek atış, gövdeden üç; araçla ezilirler; silah sesi onları çeker; kamp ateşinin yakınında doğmazlar.
 - İlerleme 15 sn'de bir otomatik kaydedilir.

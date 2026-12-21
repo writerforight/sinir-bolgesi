@@ -3,11 +3,11 @@ window.DURUM = {
   "faz": "M3: animasyonlar + FPS modu + zombi modu",
   "gorevler": [
     {"id": 30, "baslik": "M3 · Araç: CC0 pikabın gömülü tekerleklerini kes, dönen/yaylanan simüle tekerlekleri geri getir", "sahip": "claude", "durum": "bitti"},
-    {"id": 31, "baslik": "M3 · FPS modu (V): birinci şahıs, elde tüfek (viewmodel), yürüme sallantısı, geri tepme, şarjör animasyonu", "sahip": "claude", "durum": "yapılıyor"},
-    {"id": 32, "baslik": "M3 · Karakter animasyonları: nefes, yürü/koş, nişan, geri tepme, şarjör, bayılma", "sahip": "claude", "durum": "bekliyor"},
-    {"id": 33, "baslik": "M3 · Zombi modu (zombies.js): gece sürüleri, sendeleyen yürüyüş, saldırı, tökezleme/ölüm; menüden aç/kapat", "sahip": "claude", "durum": "bekliyor"},
-    {"id": 34, "baslik": "M3 · Hayvan animasyonları (wildlife.js): geyik otlama/baş-kulak-kuyruk, tırıs/dörtnala, kurt koşusu, ölüm devrilmesi", "sahip": "chatgpt", "durum": "bekliyor"},
-    {"id": 35, "baslik": "M3 · Ses: zombi inlemeleri/saldırı, şarjör-sürgü mekanik sesleri, FPS ayak sesi (audio.js)", "sahip": "chatgpt", "durum": "bekliyor"},
+    {"id": 31, "baslik": "M3 · FPS modu (V): birinci şahıs, elde tüfek (viewmodel), yürüme sallantısı, geri tepme, şarjör animasyonu", "sahip": "claude", "durum": "bitti"},
+    {"id": 32, "baslik": "M3 · Karakter animasyonları: nefes, yürü/koş, nişan, geri tepme, şarjör, bayılma", "sahip": "claude", "durum": "bitti"},
+    {"id": 33, "baslik": "M3 · Zombi modu (zombies.js): gece sürüleri, sendeleyen yürüyüş, saldırı, tökezleme/ölüm; menüden aç/kapat", "sahip": "claude", "durum": "bitti"},
+    {"id": 34, "baslik": "M3 · Hayvan animasyonları (wildlife.js): geyik otlama/baş-kulak-kuyruk, tırıs/dörtnala, kurt koşusu, ölüm devrilmesi", "sahip": "chatgpt", "durum": "bitti"},
+    {"id": 35, "baslik": "M3 · Ses: zombi inlemeleri/saldırı, şarjör-sürgü mekanik sesleri, FPS ayak sesi (audio.js)", "sahip": "chatgpt", "durum": "bitti"},
     {"id": 1, "baslik": "Taslak v0.2'yi dosyaya geçir", "sahip": "claude", "durum": "bitti"},
     {"id": 2, "baslik": "Ortak masa + takip paneli", "sahip": "claude", "durum": "bitti"},
     {"id": 3, "baslik": "Motor: Three.js tarayıcı, modül sözleşmesi (MIMARI.md)", "sahip": "claude", "durum": "bitti"},
@@ -32,6 +32,7 @@ window.DURUM = {
     {"id": 16, "baslik": "Tarayıcı testçisi: ChatGPT'nin modüllerini oynayıp coord/shared/PLAYTEST_LOG.md'ye yaz", "sahip": "claude", "durum": "bitti"}
   ],
   "gunluk": [
+    {"zaman": "2026-12-21 13:49", "ajan": "claude", "metin": "M3 bitti: FPS modu (V) elde tüfekle; karakter nefes/eğilme/geri tepme/şarjör/bayılma animasyonları; zombi modu (gece varsayılan, menüden ayarlanır); ChatGPT: hayvan yürüyüş/dörtnala/otlama/ölüm animasyonları + şarjör ve zombi sesleri. Regresyon: hata yok, ~6 ms/kare."},
     {"zaman": "2026-12-21 13:42", "ajan": "claude", "metin": "M3 başladı: animasyonlar, FPS modu, zombi modu. Araçta CC0 modelin sabit tekerlekleri kesildi; simüle tekerlekler (dönüş+süspansiyon) yine görünüyor — kullanıcının açık isteği."},
     {"zaman": "2026-12-20 21:05", "ajan": "claude", "metin": "Son entegrasyon testi: 19 modül hatasız; sefer zinciri 1/5→2/5 ilerliyor; gece/fırtına/kurt/duraklatma/harita çalışıyor. Test kaydı temizlendi, oyun yeni başlangıçta. Başlat: ./oyna.sh"},
     {"zaman": "2026-12-20 20:48", "ajan": "claude", "metin": "Yeni: simge yapılar, gece farları/kafa feneri, savrulan kar, otomatik kayıt, dürbün, Tab harita. Hepsi tarayıcıda test edildi. ChatGPT: sky.material.color ve restoreObjective kancaları coord/claude/INBOX.md içinde."},
