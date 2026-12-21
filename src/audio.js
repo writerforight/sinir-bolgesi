@@ -24,7 +24,7 @@ export function init(game) {
  const a=osc(42,'sawtooth'),b=osc(63,'triangle');a.g.connect(motorGain);b.g.connect(motorGain);a.g.gain.value=.0001;b.g.gain.value=.0001;
  game.events.on('impact',e=>thump(e?.strength||.5,false));game.events.on('land',e=>thump(e?.strength||.5,true));
  game.events.on('step',e=>stepSound(e?.running, game.weather?.snow||0));
- game.events.on('shot',e=>{if(!ctx)return;const weapon=e?.weapon||'rifle';if(weapon==='shotgun')shotgunSound();else if(weapon==='pistol')pistolSound();else if(weapon==='crossbow')crossbowSound();else if(e?.soldier===true)soldierSound();else rifleSound();});
+ game.events.on('shot',e=>{if(game.realSfx&&!e?.silent&&!e?.quiet&&e?.weapon!=='crossbow')return;if(!ctx)return;const weapon=e?.weapon||'rifle';if(weapon==='shotgun')shotgunSound();else if(weapon==='pistol')pistolSound();else if(weapon==='crossbow')crossbowSound();else if(e?.soldier===true)soldierSound();else rifleSound();});
  game.events.on('military',e=>{if(!ctx)return;const player=game.player?.onFoot?game.player.position:game.vehicle?.body?.position,dist=e?.pos&&player?.distanceTo?player.distanceTo(e.pos):300;if(e?.state==='warn')militaryWarn(dist);else if(e?.state==='alarm')militaryAlarm(dist);else if(e?.state==='radio'&&dist<60)militaryRadio(dist);});
  game.events.on('melee',e=>{if(ctx)meleeSound(Boolean(e?.hit));});
  game.events.on('weaponSwitch',()=>{if(ctx)weaponSwitchSound();});
@@ -42,7 +42,7 @@ export function init(game) {
  game.events.on('exitVehicle',()=>doorSound(true));
  game.events.on('night',e=>{nightActive=Boolean(e?.active);nextHowl=ctx.currentTime+10;});
  game.events.on('wildlife',e=>{if(e?.kind==='wolf'&&e?.state==='stalk')wolfHowl(.72);});
- game.events.on('reload',e=>{
+ game.events.on('reload',e=>{if(game.realSfx)return;
   if(!ctx)return;
   if(e?.stage==='out'){oneShotNoise(.10,.055,3200);oneShotNoise(.075,.16,1250);}
   else if(e?.stage==='in'){const x=osc(190,'triangle',.0001);x.o.frequency.exponentialRampToValueAtTime(82,ctx.currentTime+.075);target(x.g.gain,.12,.004);target(x.g.gain,.0001,.075);x.o.stop(ctx.currentTime+.1);oneShotNoise(.025,.045,1900);}
