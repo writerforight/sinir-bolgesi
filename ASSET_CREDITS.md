@@ -6,3 +6,4 @@
 The character, rifle, and wildlife silhouettes are still project-authored procedural meshes. The wildlife movement fix aligns their local +X facing axis with their travel direction and gives the legs a forward/back stride.
 - `assets/anim/ual1.glb`, `assets/anim/ual2.glb` — Quaternius “Universal Animation Library” and “Universal Animation Library 2” (Standard), CC0 1.0. Source: <https://opengameart.org/content/universal-animation-library>, <https://opengameart.org/content/universal-animation-library-2>. Mannequin rig + animations; recoloured and dressed in code.
 - `src/loaders/utils/SkeletonUtils.js` — Three.js r170 example module, MIT.
+- `assets/tex/snow_*.jpg` — ambientCG “Snow006” (1K), CC0 1.0. Source: <https://ambientcg.com/view?id=Snow006>.

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './loaders/GLTFLoader.js';
-import { clone as skClone } from './loaders/utils/SkeletonUtils.js';
+import { clone as skClone, retargetClip } from './loaders/utils/SkeletonUtils.js';
 
 // Rigged, motion-captured-style characters from Quaternius' Universal Animation Library (CC0).
 // One mannequin + ~90 clips. Characters are dressed by recolouring the skin per bone region and
@@ -14,7 +14,26 @@ export function loadLibrary() {
   const L = new GLTFLoader();
   libPromise = Promise.all([L.loadAsync('./assets/anim/ual1.glb'), L.loadAsync('./assets/anim/ual2.glb')]).then(([a, b]) => {
     const clips = {};
-    for (const c of [...a.animations, ...b.animations]) clips[c.name] = c;
+    for (const c of a.animations) clips[c.name] = c;
+    // UAL2 is rigged on an Unreal-style skeleton: retarget the clips we use onto the UAL1 rig
+    const tgt = a.scene.getObjectByProperty('isSkinnedMesh', true), src = b.scene.getObjectByProperty('isSkinnedMesh', true);
+    const names = { 'DEF-hips': 'pelvis', 'DEF-spine001': 'spine_01', 'DEF-spine002': 'spine_02', 'DEF-spine003': 'spine_03', 'DEF-neck': 'neck_01', 'DEF-head': 'Head' };
+    for (const S of ['L', 'R']) {
+      const l = S.toLowerCase();
+      Object.assign(names, { ['DEF-shoulder' + S]: 'clavicle_' + l, ['DEF-upper_arm' + S]: 'upperarm_' + l, ['DEF-forearm' + S]: 'lowerarm_' + l, ['DEF-hand' + S]: 'hand_' + l,
+        ['DEF-thigh' + S]: 'thigh_' + l, ['DEF-shin' + S]: 'calf_' + l, ['DEF-foot' + S]: 'foot_' + l, ['DEF-toe' + S]: 'ball_' + l });
+    }
+    const WANT = ['Zombie_Walk_Fwd_Loop', 'Zombie_Idle_Loop', 'Zombie_Scratch', 'Idle_FoldArms_Loop', 'Idle_Rail_Call', 'LayToIdle', 'Hit_Knockback', 'Idle_Lantern_Loop', 'TreeChopping_Loop', 'Walk_Carry_Loop'];
+    for (const c of b.animations) {
+      if (!WANT.includes(c.name)) continue;
+      try {
+        const r = retargetClip(tgt, src, c, { names, hip: 'pelvis', fps: 30 });
+        r.tracks = r.tracks.filter(t => !/\[root\]/.test(t.name));
+        for (const t of r.tracks) t.name = t.name.replace(/^\.bones\[([^\]]+)\]/, '$1');   // bind by node name like the UAL1 clips
+        r.name = c.name;
+        clips[c.name] = r;
+      } catch (e) { console.warn('retarget failed', c.name, e.message); }
+    }
     // split every clip once into upper / lower body versions
     const split = {};
     const part = (clip, upper) => {

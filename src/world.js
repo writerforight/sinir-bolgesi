@@ -132,15 +132,21 @@ export function init(game) {
       COL[i * 3] = c.r; COL[i * 3 + 1] = c.g; COL[i * 3 + 2] = c.b;
     }
   }
-  const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
+  // ambientCG Snow006 (CC0) as a tiling detail layer on top of the painted vertex colours
+  const texL = new THREE.TextureLoader();
+  const tex = (f, srgb) => { const t = texL.load('./assets/tex/' + f); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0,
+    map: tex('snow_color.jpg', true), normalMap: tex('snow_normal.jpg'), normalScale: new THREE.Vector2(0.45, 0.45) });   // matte, not icy
   // build a grid patch [ix0..ix0+n] x [iz0..iz0+n] with stride
   function patch(ix0, iz0, n, stride, drop = 0) {
     const cnt = (n + 1) * (n + 1), pos = new Float32Array(cnt * 3), nor = new Float32Array(cnt * 3), col = new Float32Array(cnt * 3), idx = [];
+    const uv = new Float32Array(cnt * 2);
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
       const gx = ix0 + i * stride, gz = iz0 + j * stride, g = gz * N1 + gx, o = (j * (n + 1) + i) * 3;
       pos[o] = -SIZE / 2 + gx * STEPG; pos[o + 1] = H[g] - drop; pos[o + 2] = -SIZE / 2 + gz * STEPG;
       nor[o] = NRM[g * 3]; nor[o + 1] = NRM[g * 3 + 1]; nor[o + 2] = NRM[g * 3 + 2];
       col[o] = COL[g * 3]; col[o + 1] = COL[g * 3 + 1]; col[o + 2] = COL[g * 3 + 2];
+      const u2 = (j * (n + 1) + i) * 2; uv[u2] = pos[o] / 6; uv[u2 + 1] = pos[o + 2] / 6;   // texture tiles every 6 m
     }
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const a = j * (n + 1) + i, b = a + (n + 1), d = a + 1, c2 = b + 1;
@@ -150,6 +156,7 @@ export function init(game) {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeBoundingSphere();
     return g;
