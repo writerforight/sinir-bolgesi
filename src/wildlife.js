@@ -137,6 +137,7 @@ export function init(game) {
           const bounce = running ? Math.abs(Math.sin(a.stepPhase * 2)) * 0.13 : (fleeing ? Math.abs(Math.sin(a.stepPhase * 2)) * 0.04 : 0);
           a.body.position.y = baseY + bounce + Math.sin(g.time * 1.5 + a.position.x) * 0.012;
           a.body.rotation.z = (running ? Math.sin(a.stepPhase) * 0.07 : 0) + (a.lungeT > 0 ? -a.lungeT : 0);
+        }
         if (poseDt > 0 && a.headGroup) {
           if (a.kind === 'deer' && a.state === 'idle') {
             a.grazeTimer -= dt;
