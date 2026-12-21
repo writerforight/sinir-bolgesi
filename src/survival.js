@@ -109,7 +109,7 @@ export function update(game, dt) {
   s.warmth = THREE.MathUtils.clamp(s.warmth + dw * dt, 0, 100);
   if (s.warmth < 25 && !s.warnedCold) { s.warnedCold = true; s.toast('Donuyorsun — araca ya da bir kulübeye dön'); }
   if (s.warmth > 40) s.warnedCold = false;
-  if (p) p.coldSlow = s.warmth < 15 ? 0.55 : 1;
+
 
   // can markers bob
   for (const c of s.cans) if (!c.taken) { c.glow.position.y = 1.1 + Math.sin(game.time * 2 + c.mesh.position.x) * 0.1; c.glow.rotation.y += dt; }
