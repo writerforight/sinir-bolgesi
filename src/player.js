@@ -286,7 +286,7 @@ export function update(game, dt) {
   const f = ((inp.down('KeyW') ? 1 : 0) - (inp.down('KeyS') ? 1 : 0)) * lock;
   const s = ((inp.down('KeyD') ? 1 : 0) - (inp.down('KeyA') ? 1 : 0)) * lock;
   p.running = inp.down('ShiftLeft') && f > 0 && !p.aiming;
-  const speed = (p.aiming ? WALK * 0.5 : p.running ? RUN : WALK) * (p.coldSlow ?? 1);
+  const speed = (p.aiming ? WALK * 0.5 : p.running ? RUN : WALK) * (p.coldSlow ?? 1) * (p.snowSlow ?? 1);
   _d.set(0, 0, 0);
   if (f || s) {
     const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw);
@@ -311,7 +311,7 @@ export function update(game, dt) {
   const half = w.size / 2 - 6;
   p.position.x = THREE.MathUtils.clamp(p.position.x, -half, half);
   p.position.z = THREE.MathUtils.clamp(p.position.z, -half, half);
-  p.position.y += (w.heightAt(p.position.x, p.position.z) - p.position.y) * Math.min(1, dt * 15);
+  p.position.y += (w.heightAt(p.position.x, p.position.z) - (p.sink || 0) - p.position.y) * Math.min(1, dt * 15);   // sink into deep snow
 
   animateBody(p, dt);
   animateViewmodel(p, game, dt);
