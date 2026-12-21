@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 // A five-step field journal teaches driving, salvage, hunting, ice and night travel.
-const NAMES = ['Eski Röle', 'Hurda Araç', 'Av Kulesi', 'Buz Gölü', 'Gece Kulübesi', 'Kayıp Kurtarılan', 'Uzun Gece'];
+const NAMES = ['Eski Röle', 'Hurda Araç', 'Av Kulesi', 'Buz Gölü', 'Gece Kulübesi', 'Kayıp Kurtarılan', 'Uzun Gece', 'Dinleme', 'Karantinanın Ardı', 'Işığın Altında'];
 const clampIndex = i => Math.max(0, Math.min(NAMES.length, Number.isInteger(i) ? i : 0));
 
 export function init(game) {
@@ -19,7 +19,7 @@ export function init(game) {
 
   const panel = document.createElement('div');
   panel.id = 'expedition';
-  panel.innerHTML = '<strong>SEFER 1/7 · ESKİ RÖLE</strong><span>İşaretli telsiz direğine git ve sinyal kaydını al.</span><small>Direğe yaklaş ve E’ye bas.</small><b class="drive">0 <em>km/sa</em></b><small class="meta"></small>';
+  panel.innerHTML = '<strong>SEFER 1/10 · ESKİ RÖLE</strong><span>İşaretli telsiz direğine git ve sinyal kaydını al.</span><small>Direğe yaklaş ve E’ye bas.</small><b class="drive">0 <em>km/sa</em></b><small class="meta"></small>';
   document.body.appendChild(panel);
 
   let phase = 'outbound', index = 0, lastInteract = false, hintUntil = 0;
@@ -36,6 +36,9 @@ export function init(game) {
     if (i === 4) return remote;
     if (i === 5) return (game.npcs?.list || []).find(n => n.role === 'stranded')?.position || origin;
     if (i === 6) return getCamp();
+    if (i === 7) return origin;
+    if (i === 8) return (world.pois || []).find(p => p.label === 'KARANTİNA ÜSSÜ')?.position || (world.pois || []).find(p => p.label === 'KARANTİNA ÜSSÜ') || origin;
+    if (i === 9 && world.lake) return { x: world.lake.x, z: world.lake.z, y: world.heightAt(world.lake.x, world.lake.z) };
     return origin;
   }
   function syncObjective() {
@@ -78,6 +81,9 @@ export function init(game) {
     if (index === 4) return (g.weather?.daylight ?? 1) > 0.23 ? 'Gece olunca uzak kulübeye git; hava kararırken kampta bekle.' : 'Gece kulübesine ulaş ve E ile işareti bırak.';
     if (index === 5) return 'Mahsur kalanı bul, yanına git ve E ile kurtar.';
     if (index === 6) return 'Geceyi kampın yakınında atlat. Ateş zombileri uzak tut.';
+    if (index === 7) return 'Vadideki kayıtları bul (E ile oku, J günlük). 5 kayıt.';
+    if (index === 8) return 'Üsse fark edilmeden gir; gizli brifingi bul. Gece projektörlerden uzak dur.';
+    if (index === 9) return 'Gölün ortasına git ve telsiz kaydını bul.';
     return 'Sefer zinciri tamamlandı.';
   }
   function reward(g, completedIndex) {
@@ -93,6 +99,22 @@ export function init(game) {
     if (!v?.body) return;
     if (index === 5 && phase === 'outbound' && (g.npcs?.companions?.length || 0) > companionsAtStart) { phase = 'return'; syncObjective(); showHint('Kayıp bulundu. Kampa dön!'); g.events.emit('objective', { phase, index, name: NAMES[index], pos: target }); }
     if (index === 6 && phase === 'outbound') { const daylight = g.weather?.daylight ?? 1; if (daylight < 0.3) nightStarted = true; if (daylight > 0.6 && nightStarted) { if (!nightFailed) { phase = 'return'; syncObjective(); showHint('Geceyi atlattın. Kampa dön!'); g.events.emit('objective', { phase, index, name: NAMES[index], pos: target }); } else { nightStarted = false; nightFailed = false; showHint('Bayıldın. Yeni bir geceyi dene.'); } } }
+    if (index >= 7 && index <= 9 && phase === 'outbound') {
+      const lore = g.lore || {};
+      const found = lore.found || [];
+      const complete = index === 7 ? (lore.count || 0) >= 5 : index === 8 ? found.some(r => (typeof r === 'number' ? r : r?.id) === 8) : found.some(r => (typeof r === 'number' ? r : r?.id) === 10);
+      if (complete) {
+        const finished = index; index++; phase = index >= NAMES.length ? 'done' : 'outbound'; syncObjective();
+        showHint(phase === 'done' ? 'Sefer zinciri tamamlandı.' : `Yeni hedef: ${NAMES[index]}.`);
+        g.events.emit('objective', { phase, index, name: NAMES[index] || 'Serbest Keşif', pos: target });
+        if (phase === 'done') {
+          const finale = document.createElement('div');
+          finale.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#fff;opacity:0;display:grid;place-items:center;color:#111;font:600 24px sans-serif;text-align:center;transition:opacity 4s ease;';
+          finale.textContent = 'Sınır Bölgesi’nde sabah oldu. Dinlemeyi bıraktılar. Şimdilik.'; document.body.appendChild(finale); requestAnimationFrame(() => { finale.style.opacity = '1'; });
+          g.events.emit('finale'); setTimeout(() => { finale.style.opacity = '0'; setTimeout(() => finale.remove(), 4000); }, 4000);
+        }
+      }
+    }
     const camp = getCamp();
     g.objective.origin = camp;
     const p = g.player?.onFoot ? g.player.position : v.body.position;
