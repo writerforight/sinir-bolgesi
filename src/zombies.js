@@ -31,7 +31,13 @@ export function init(game) {
   for (let i = 0; i < POOL; i++) list.push(makeZombie(game, i));
   const targets = [];
   for (const z of list) targets.push(z.headTarget, z.bodyTarget, z.legTarget);
-  game.zombies = { list, targets, noise: null, setType: (z, t) => { applyType(z, t); z.hp = TYPES[t].hp; } };   // setType: console/testing
+  game.zombies = { list, targets, noise: null, spawnAt: (pos, goal) => {
+      const free = list.find(z => z.state === 'dormant'); if (!free) return null;
+      applyType(free, pickType(free.rnd())); free.hp = free.def.hp;
+      free.pos.set(pos.x, game.world.heightAt(pos.x, pos.z) - 1.8, pos.z); free.state = 'rise'; free.t = 0; free.vel.set(0, 0, 0);
+      free.g.visible = true; free.headTarget.alive = free.bodyTarget.alive = free.legTarget.alive = true;
+      free.goalPos = goal ? new THREE.Vector3(goal.x, 0, goal.z) : null; return free;
+    }, setType: (z, t) => { applyType(z, t); z.hp = TYPES[t].hp; } };   // setType: console/testing
 
   // gunshots carry far: every zombie within 90 m comes to look
   // dress every pooled zombie in the rigged mannequin once it has loaded
@@ -115,7 +121,7 @@ function makeZombie(game, i) {
 // dress a pooled zombie as a type
 function applyType(z, type) {
   const d = TYPES[type];
-  z.type = type; z.def = d; z.crawl = !!d.crawl; z.screamed = false; z.hordeGoal = false;
+  z.type = type; z.def = d; z.crawl = !!d.crawl; z.screamed = false; z.hordeGoal = false; z.goalPos = null;
   z.hips.rotation.set(0, 0, 0); z.g.rotation.x = 0;
   z.speedWalk = d.walk * (0.9 + z.rnd() * 0.2); z.speedRun = d.run * (0.9 + z.rnd() * 0.2);
   const s = d.size * (0.95 + z.rnd() * 0.1);
@@ -280,7 +286,9 @@ export function update(game, dt) {
       if (z.t > 3) { z.state = 'dormant'; g.visible = false; g.rotation.set(0, 0, 0); }
     } else {
       // --- brain ---
-      const dx = target.x - z.pos.x, dz = target.z - z.pos.z, dist = Math.hypot(dx, dz);
+      const soldier = game.military?.nearestSoldier?.(z.pos, 30);
+      const tgt = soldier && soldier.root.position.distanceTo(z.pos) < Math.hypot(target.x - z.pos.x, target.z - z.pos.z) ? soldier.root.position : target;
+      const dx = tgt.x - z.pos.x, dz = tgt.z - z.pos.z, dist = Math.hypot(dx, dz);
       const heard = Z.noise && game.time - Z.noise.t < 8 && Z.noise.pos.distanceTo(z.pos) < 90;
       // screamers shriek once when they spot you and call everything within 150 m
       if (z.type === 'screamer' && !z.screamed && dist < 40 && (z.state === 'wander' || z.state === 'chase')) {
@@ -307,12 +315,13 @@ export function update(game, dt) {
         goal = _v.set(z.pos.x + Math.sin(z.wander) * 5, 0, z.pos.z + Math.cos(z.wander) * 5);
         speed = z.speedWalk * 0.6;
       } else if (z.state === 'chase' || z.state === 'attack') {
-        goal = heard && dist > 32 ? Z.noise.pos : target;
+        goal = heard && dist > 32 ? Z.noise.pos : tgt;
+        if (z.goalPos && dist > 40) goal = z.goalPos;          // sent at the base: march there
         if (z.hordeGoal && dist > 32 && w.camp) goal = w.camp.position;   // the horde marches on the camp
         speed = dist < (onFoot ? 0.9 : 2.3) ? 0 : z.speedRun;   // close enough to swing
       }
       // attack: lunge and bite (on foot) or pound on the truck
-      const reach = onFoot ? 1.3 : 2.6;
+      const reach = onFoot || tgt !== target ? 1.3 : 2.6;
       z.attackT -= dt;
       if (dist < reach && z.state !== 'wander') {
         z.state = 'attack';
@@ -326,7 +335,8 @@ export function update(game, dt) {
       if (z.biteT > 0) {
         z.biteT -= dt;
         if (z.biteT <= 0 && z.state === 'attack' && dist < reach + 0.4) {
-          if (onFoot) {
+          if (tgt !== target && soldier) soldier.hit.onHit?.(z.def.bite / 12, soldier.hit.center, null, 'zombie');
+          else if (onFoot) {
             player.damage?.(z.def.bite, 'zombie');
             if (z.def.push) {                         // the brute knocks you back
               const k = z.def.push / Math.max(0.5, dist);

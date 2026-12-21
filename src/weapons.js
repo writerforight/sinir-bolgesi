@@ -160,7 +160,7 @@ function hitscan(game, o, dir, range, dmg, push) {
   return { hit: !!target, ground: tg !== null && !target && tg < range, point };
 }
 
-const allTargets = game => [...(game.wildlife?.targets || []), ...(game.zombies?.targets || [])];
+const allTargets = game => [...(game.wildlife?.targets || []), ...(game.zombies?.targets || []), ...(game.military?.targets || [])];
 
 export function update(game, dt) {
   const W = game.weapons;
