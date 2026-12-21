@@ -13,9 +13,9 @@ const CONTROLS = [
 
 export function init(game) {
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } })();
-  game.settings = Object.assign({ quality: 'high', sens: 1, zombies: 'night', fov: 60, volume: { master: 1, music: 1, ambience: 1 } }, game.settings || {}, saved);
+  game.settings = Object.assign({ quality: 'high', sens: 1, zombies: 'night', zombiesDay: 'none', dawnRetreat: true, fov: 60, volume: { master: 1, music: 1, ambience: 1 } }, game.settings || {}, saved);
   const S = game.settings;
-  const store = () => localStorage.setItem(KEY, JSON.stringify({ quality: S.quality, sens: S.sens, zombies: S.zombies, fov: S.fov, volume: S.volume }));
+  const store = () => localStorage.setItem(KEY, JSON.stringify({ quality: S.quality, sens: S.sens, zombies: S.zombies, zombiesDay: S.zombiesDay, dawnRetreat: S.dawnRetreat, fov: S.fov, volume: S.volume }));
 
   const css = document.createElement('style');
   css.textContent = `
@@ -72,6 +72,8 @@ export function init(game) {
       <section data-sec="oynanis">
         <h3>OYNANIŞ</h3>
         <div class="opt"><span>Zombiler</span><select id="m-z"><option value="night">Geceleri</option><option value="always">Her zaman</option><option value="off">Kapalı</option></select></div>
+        <div class="opt"><span>Gündüz zombileri</span><select id="m-zd"><option value="none">Yok</option><option value="few">Birkaç başıboş</option><option value="many">Çok</option></select></div>
+        <div class="opt"><span>Şafakta kara gömülsünler</span><select id="m-dr"><option value="1">Evet</option><option value="0">Hayır, sabah da kalsınlar</option></select></div>
         <div class="opt"><span>Fare hassasiyeti <small id="sensv"></small></span><input id="m-sens" type="range" min="0.3" max="2.5" step="0.1"></div>
         <div class="opt"><span>Birinci şahıs görünüm</span><select id="m-fps"><option value="0">Kapalı</option><option value="1">Açık</option></select></div>
       </section>
@@ -98,7 +100,7 @@ export function init(game) {
       const r = L.res ?? STYLES[L.style].res; $('#m-res').value = r; $('#resv').textContent = Math.round(r * 100) + '%';
     }
     $('#m-q').value = S.quality; $('#m-fov').value = S.fov; $('#fovv').textContent = S.fov + '°';
-    $('#m-z').value = S.zombies; $('#m-sens').value = S.sens; $('#sensv').textContent = (+S.sens).toFixed(1) + '×';
+    $('#m-z').value = S.zombies; $('#m-zd').value = S.zombiesDay; $('#m-dr').value = S.dawnRetreat === false ? '0' : '1'; $('#m-sens').value = S.sens; $('#sensv').textContent = (+S.sens).toFixed(1) + '×';
     $('#m-fps').value = game.player?.fps ? '1' : '0';
     el.querySelectorAll('[data-vol]').forEach(i => { i.value = S.volume[i.dataset.vol] ?? 1; });
     // status
@@ -134,6 +136,8 @@ export function init(game) {
   $('#m-q').addEventListener('change', e => { S.quality = e.target.value; apply(game); store(); });
   $('#m-fov').addEventListener('input', e => { S.fov = +e.target.value; store(); sync(); });
   $('#m-z').addEventListener('change', e => { S.zombies = e.target.value; store(); });
+  $('#m-zd').addEventListener('change', e => { S.zombiesDay = e.target.value; store(); });
+  $('#m-dr').addEventListener('change', e => { S.dawnRetreat = e.target.value === '1'; store(); });
   $('#m-sens').addEventListener('input', e => { S.sens = +e.target.value; store(); sync(); });
   $('#m-fps').addEventListener('change', e => { if (game.player) game.player.fps = e.target.value === '1'; });
   el.querySelectorAll('[data-vol]').forEach(i => i.addEventListener('input', () => { S.volume[i.dataset.vol] = +i.value; game.audioCtl?.set(i.dataset.vol, +i.value); store(); }));

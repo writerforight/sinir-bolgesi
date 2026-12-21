@@ -211,7 +211,10 @@ export function update(game, dt) {
   if (!game.started || !Z) return;
   const mode = game.settings.zombies;
   const day = game.weather?.daylight ?? 1;
-  const active = mode === 'always' || (mode === 'night' && day < 0.3);
+  // daytime: optional stragglers (settings.zombiesDay none|few|many); dawn retreat can be switched off
+  const dayMode = game.settings.zombiesDay || 'none';
+  const active = mode === 'always' || (mode === 'night' && (day < 0.3 || dayMode !== 'none'));
+  const dayCap = day < 0.3 || mode === 'always' ? MAX_ACTIVE : dayMode === 'many' ? 5 : dayMode === 'few' ? 2 : 0;
   // horde nights: every third night more of them rise, faster, and head for the camp
   const night = day < 0.3;
   if (night && !Z.wasNight) {
@@ -226,7 +229,7 @@ export function update(game, dt) {
     game.events.emit('horde', { state: 'end' });
   }
   Z.wasNight = night;
-  const maxActive = Z.horde ? Z.list.length : MAX_ACTIVE;
+  const maxActive = Z.horde ? Z.list.length : dayCap;
   const player = game.player, onFoot = player?.onFoot;
   const target = onFoot ? player.position : game.vehicle.body.position;
   const alive = Z.list.filter(z => z.state !== 'dormant' && z.state !== 'dead' && z.state !== 'sink');
@@ -247,7 +250,8 @@ export function update(game, dt) {
     if (z.state === 'dormant') continue;
     z.t += dt;
     const g = z.g;
-    if (!active && (z.state === 'wander' || z.state === 'chase' || z.state === 'attack')) { z.state = 'sink'; z.t = 0; z.headTarget.alive = z.bodyTarget.alive = z.legTarget.alive = false; }
+    const retreat = !active || (day >= 0.3 && mode === 'night' && game.settings.dawnRetreat !== false && Z.list.filter(o => o.state !== 'dormant' && o.state !== 'sink' && o.state !== 'dead').length > dayCap);
+    if (retreat && (z.state === 'wander' || z.state === 'chase' || z.state === 'attack')) { z.state = 'sink'; z.t = 0; z.headTarget.alive = z.bodyTarget.alive = z.legTarget.alive = false; }
 
     if (z.rig && (z.state === 'rise' || z.state === 'dead')) {
       // rigged: let the clips do it (get up from the snow / fall down), positions as before
