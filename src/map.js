@@ -65,6 +65,7 @@ export function update(game) {
   };
   for (const c of w.cabins) dot(c.x, c.z, '#6b4c36', 5, 'kulübe');
   if (w.camp) dot(w.camp.position.x, w.camp.position.z, '#ff8a3c', 6, 'kamp');
+  for (const p of w.pois || []) if (p.label) dot(p.x, p.z, '#8a8f96', 4, p.label);
   if (w.landmarks) { dot(w.landmarks.mast.x, w.landmarks.mast.z, '#c23a2b', 4, 'direk'); dot(w.landmarks.stand.x, w.landmarks.stand.z, '#6b4c36', 4, 'av kulesi'); dot(w.landmarks.wreck.x, w.landmarks.wreck.z, '#7a4a33', 4, 'hurda'); }
   const o = game.objective;
   if (o && o.phase !== 'done') { const t = o.phase === 'return' ? o.origin : o.target; ctx.strokeStyle = '#e0a020'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(toPx(t.x), toPx(t.z), 11 + Math.sin(game.time * 4) * 2, 0, Math.PI * 2); ctx.stroke(); }

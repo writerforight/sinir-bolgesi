@@ -28,10 +28,9 @@ void main(){
     vec3 ca = vec3(texture2D(tDiffuse, uv + vec2(0.0012,0)).r, c.g, texture2D(tDiffuse, uv - vec2(0.0012,0)).b);
     float l = luma(ca);
     c = mix(vec3(l), ca, 0.45);
-    c = c * vec3(0.9, 0.98, 1.06) * 0.92 + vec3(0.03, 0.04, 0.05);
-    c = pow(c, vec3(1.08));
+    c = c * vec3(0.9, 0.98, 1.06) * 0.95 + vec3(0.055, 0.065, 0.08);   // lifted blacks: dark, never pitch black
     c += (rnd(uv * uRes) - 0.5) * 0.09;
-    c *= mix(0.55, 1.0, vig);
+    c *= mix(0.65, 1.0, vig);
   } else if (uStyle == 2) {     // PS1 horror
     c = pow(c, vec3(1.15)) * 0.9;
     c += bayer(uv * uRes) * (1.0/12.0);
