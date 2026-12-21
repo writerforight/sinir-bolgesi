@@ -80,3 +80,10 @@ Hedef seç → araçla çık → keşfet → kaynak/bilgi bul → tehlikeye kara
 
 ### Prototip dışı tutma önerisi
 İlk dilimde silahlı çatışma, insan grupları, zombi, üs kurma, çok oyunculu mod, mevsim simülasyonu, ayrıntılı envanter, kapsamlı üretim ve prosedürel dünya üretimi bulunmasın. Bunlar temel sürüş-keşif döngüsü eğlenceli ve anlaşılır hale geldikten sonra ayrı ayrı eklenip değerlendirilebilir.
+
+## Kararlaştırıldı (2026-12-21, kullanıcı)
+- Harita 2 kat (~1.3 km), chunk (parça) yüklemesiyle.
+- Askerler tarafsız / karantina: zombilere ateş eder; oyuncu yasak alana girerse önce uyarır, sonra ateş eder.
+- Hazır paketler: Kenney, Quaternius, Poly Haven, ambientCG, Freesound (yalnız CC0) indirilebilir; her indirme sohbette dosya adı, kaynak, boyutla bildirilir.
+- Hikâye tonu: kozmik korku — kuzey ışıklarının altında açıklanamayan bir şey; zombiler bir belirti.
+- Yol haritası: (1) nişan alırken gövde dönme hatası + kar yağışı görünümü, (2) chunk sistemi + harita 2x, (3) ağaç çeşitliliği + doku yenileme, (4) askeri üsler, bekçi kuleleri, devriye, asker–zombi çatışması, (5) sabah zombi ayarı, (6) CC0 silah modeli/doku/ses, (7) hikâye + seferler.
