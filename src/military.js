@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildMilitary } from './militaryModels.js';
 import { loadLibrary, makeCharacter } from './charanim.js';
+import { loadGuns, makeGun } from './gunAssets.js';
 
 // Quarantine: a fenced base and lone watchtowers. Soldiers patrol, shoot zombies they can actually
 // see (line of sight over the terrain, hit chance falling with distance), and enforce the zone:
@@ -72,6 +73,7 @@ export function init(game) {
       const g1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.8), new THREE.MeshStandardMaterial({ color: '#25282b', roughness: 0.5, metalness: 0.4 })); gun.add(g1);
       const mag = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 0.08), g1.material); mag.position.set(0, -0.12, -0.08); gun.add(mag);
       ch.bones.handR.add(gun); gun.position.set(0.02, 0.08, 0.03); gun.rotation.set(Math.PI / 2, 0, Math.PI);
+      loadGuns().then(G => { const real = makeGun(G, 'assault', false); if (real) { gun.clear(); gun.add(real); } });
       const root = new THREE.Group(); root.add(ch.root);
       root.position.set(x, 0, z);
       scene.add(root);

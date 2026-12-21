@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { loadGuns, makeGun } from './gunAssets.js';
 
 // Weapon system: data-driven weapons, ballistic projectiles (rifle bullet, crossbow bolt fly and drop),
 // hitscan pellets (shotgun, pistol) and an axe. Keys 1–5 or the mouse wheel switch on foot.
@@ -43,6 +44,7 @@ export async function init(game) {
     const i = ORDER.indexOf(W.current);
     select(game, ORDER[(i + (e.deltaY > 0 ? 1 : ORDER.length - 1)) % ORDER.length]);
   }, { passive: true });
+  loadGuns().then(g => { W.guns = g; W.models = {}; if (game.started) applyModels(game); });
   game.events.on('start', () => applyModels(game));
 }
 
@@ -51,8 +53,9 @@ function applyModels(game) {
   const W = game.weapons, p = game.player;
   if (!W.build || !p) return;
   const id = W.current;
-  const fp = W.models[id + ':fp'] || (W.models[id + ':fp'] = W.build(id, true));
-  const tp = W.models[id + ':tp'] || (W.models[id + ':tp'] = W.build(id, false));
+  // real CC0 gun models when loaded, otherwise the procedural ones
+  const fp = W.models[id + ':fp'] || (W.models[id + ':fp'] = makeGun(W.guns, id, true) || W.build(id, true));
+  const tp = W.models[id + ':tp'] || (W.models[id + ':tp'] = makeGun(W.guns, id, false) || W.build(id, false));
   // first person: replace the default viewmodel's children with the weapon model
   const vm = p.vm;
   if (!vm.userData.defaultKids) vm.userData.defaultKids = [...vm.children];
