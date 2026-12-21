@@ -105,7 +105,7 @@ export function init(game) {
     refresh(current);
     panel.hidden = false;
     current.player.uiLock = true;
-    document.exitPointerLock?.();
+    quietUnlock(window.game);
     event.preventDefault();
   });
 }
@@ -116,4 +116,9 @@ export function update(game) {
     const position = game.player?.position;
     if (!trader || !position || position.distanceTo(trader.position) >= 3 || !game.player?.onFoot) close(game);
   }
+}
+
+function quietUnlock(game) {   // release the mouse without opening the pause menu
+  if (game) { game._unlockQuiet = true; setTimeout(() => { game._unlockQuiet = false; }, 300); }
+  document.exitPointerLock?.();
 }

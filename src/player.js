@@ -131,7 +131,7 @@ function toggleVehicle(game) {
     p.onFoot = false; p.aiming = false;
     p.model.visible = false;
     game.focus = v.body;
-    document.exitPointerLock?.();
+    quietUnlock(window.game);
     game.events.emit('enterVehicle', {});
   }
 }
@@ -236,7 +236,7 @@ export function update(game, dt) {
     if (p.downed <= 0) {
       p.health = 60; p.onFoot = false; p.aiming = false; p.model.visible = false;
       game.focus = game.vehicle.body;
-      document.exitPointerLock?.();
+      quietUnlock(window.game);
       if (game.inventory) { game.inventory.meat = Math.floor(game.inventory.meat / 2); }
     }
   } else if (p.health < 100) p.health = Math.min(100, p.health + dt * (p.onFoot ? 1.2 : 4));
@@ -480,4 +480,9 @@ function buildHunter() {
 
   g.userData = { torso, legL, legR, armL, armR, rifle, muzzle };
   return g;
+}
+
+function quietUnlock(game) {   // release the mouse without opening the pause menu
+  if (game) { game._unlockQuiet = true; setTimeout(() => { game._unlockQuiet = false; }, 300); }
+  document.exitPointerLock?.();
 }

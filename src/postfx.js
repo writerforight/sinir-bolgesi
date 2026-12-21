@@ -136,7 +136,7 @@ export function init(game) {
     const v = look.res ?? STYLES[look.style].res;
     el.querySelector('#res').value = v; el.querySelector('#resv').textContent = Math.round(v * 100) + '%';
   }
-  game.openLook = () => { el.classList.add('open'); document.exitPointerLock?.(); };
+  game.openLook = () => { el.classList.add('open'); quietUnlock(window.game); };
   addEventListener('keydown', e => { if (e.code === 'KeyK') el.classList.toggle('open'); });
   // title screen button
   const go = document.getElementById('go');
@@ -147,4 +147,9 @@ export function init(game) {
     b.addEventListener('click', () => { el.classList.add('open'); });
   }
   look.apply();
+}
+
+function quietUnlock(game) {   // release the mouse without opening the pause menu
+  if (game) { game._unlockQuiet = true; setTimeout(() => { game._unlockQuiet = false; }, 300); }
+  document.exitPointerLock?.();
 }

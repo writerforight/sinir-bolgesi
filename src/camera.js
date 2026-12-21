@@ -60,7 +60,7 @@ function onFoot(game, dt) {
   pos.lerp(tmp, 1 - Math.exp(-dt * 18));
   cam.position.copy(pos);
   cam.lookAt(look.copy(piv).addScaledVector(fwd, 20));
-  const fov = p.aiming ? 34 : p.running ? 66 : 60;
+  const base = game.settings?.fov ?? 60, fov = p.aiming ? 34 : p.running ? base + 6 : base;
   if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 10); cam.updateProjectionMatrix(); }
 }
 
@@ -99,6 +99,6 @@ function onVehicle(game, dt) {
   look.copy(v.body.position).add(tmp.set(0, 1.3, 0));
   look.addScaledVector(v.velocity, 0.12);
   cam.lookAt(look);
-  const fov = 60 + Math.min(14, Math.abs(v.speed) * 0.4);
+  const fov = (game.settings?.fov ?? 60) + Math.min(14, Math.abs(v.speed) * 0.4);
   if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 3); cam.updateProjectionMatrix(); }
 }

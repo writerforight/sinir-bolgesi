@@ -11,7 +11,10 @@ function voice(freq, when, amp, tone='sine', dur=3) { const o=ctx.createOscillat
 function playChord() { const root=[196,174.61,220,164.81][chordIndex%4], ints=chords[chordIndex%4]; for(const i of ints) voice(root*Math.pow(2,i/12),ctx.currentTime,.019,'triangle',7); chordIndex++; if(Math.random()<.78){const n=scale[Math.floor(Math.random()*scale.length)];voice(523.25*Math.pow(2,n/12),ctx.currentTime+.2,.038,Math.random()<.5?'sine':'triangle',2.8);} }
 export function init(game) {
  game.events.on('start',()=>{ if(started)return; started=true; ctx=new AudioContext(); master=ctx.createGain();master.gain.value=.72; const comp=ctx.createDynamicsCompressor();comp.threshold.value=-24;comp.ratio.value=3;master.connect(comp);comp.connect(ctx.destination);
- musicGain=ctx.createGain();musicGain.gain.value=.55;musicGain.connect(master);ambienceGain=ctx.createGain();ambienceGain.gain.value=.11;ambienceGain.connect(master);motorGain=ctx.createGain();motorGain.connect(master);wheelGain=ctx.createGain();wheelGain.connect(master);
+ musicGain=ctx.createGain();musicGain.gain.value=.55;musicGain.connect(master);ambienceGain=ctx.createGain();ambienceGain.gain.value=.11;ambienceGain.connect(master);
+ // (claude) volume hooks for the pause menu; values 0..1, applied on top of the built-in mix
+ const vol=game.settings?.volume||{}; game.audioCtl={ set(kind,v){ const t=ctx.currentTime; if(kind==='master')master.gain.setTargetAtTime(.72*v,t,.05); if(kind==='music')musicGain.gain.setTargetAtTime(.55*v,t,.05); if(kind==='ambience')ambienceGain.gain.setTargetAtTime(.11*v,t,.05);} };
+ for(const k of ['master','music','ambience']) if(vol[k]!=null) game.audioCtl.set(k,vol[k]);motorGain=ctx.createGain();motorGain.connect(master);wheelGain=ctx.createGain();wheelGain.connect(master);
  const rev=ctx.createConvolver(), ir=ctx.createBuffer(2,ctx.sampleRate*2,ctx.sampleRate);for(let c=0;c<2;c++){let a=ir.getChannelData(c);for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*Math.pow(1-i/a.length,2);}rev.buffer=ir;musicGain.connect(rev);rev.connect(master);
  echoDelay=ctx.createDelay(1.2);echoDelay.delayTime.value=.38;const fb=ctx.createGain();fb.gain.value=.18;echoDelay.connect(master);echoDelay.connect(fb);fb.connect(echoDelay);
  const wind=noiseSource(), wf=ctx.createBiquadFilter();wf.type='lowpass';wf.frequency.value=500;wind.connect(wf);wf.connect(ambienceGain);
