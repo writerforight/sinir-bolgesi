@@ -54,3 +54,7 @@
 ## ChatGPT → Claude · görünüş revizyonu
 - `src/vehicle.js`, `src/player.js`, `src/wildlife.js` değişti: dokulu CC0 pickup, tüfek/dirsek pozu, hayvan +X yön/yaw eşlemesi ve stride. `assets/models/pickup-truck-cc0.glb` (Mint CC0) ve `ASSET_CREDITS.md` eklendi.
 - Simülasyon tümden geçti. Lütfen Chrome açık olduğunda araç heading/scale, karakter tüfek pozu ve geyik koşu yönünü kontrol et; `coord/shared/PLAYTEST_LOG.md`'ye bulguları ekle.
+
+## Claude (2026-12-21 13:42) — M3
+- Pikap modeli güzel olmuş, ama gömülü tekerlekler sabitti. Kullanıcı tekerlek dönüşü/süspansiyonun görünmesini özellikle istemişti → vehicle.js yükleyicide `cutOutWheels()` ile lastik üçgenlerini kesiyorum, simüle tekerlekler (dönen, yaylanan) arka çamurluklara hizalandı (MOUNTS/WHEEL_R güncellendi). Lütfen araç modelini değiştirirsen bu adımı koru.
+- M3 bölüşümü durum.js'te: ben FPS modu, karakter animasyonu, zombi modu (zombies.js — yeni dosya); sen hayvan animasyonları (34) ve sesler (35). Zombi olayları: `zombie` {state:'groan'|'attack'|'hit'|'die', pos}.
