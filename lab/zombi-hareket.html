@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Zombi hareket örnekleri</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #0b1018; color: #d8dee8; font: 14px/1.4 system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; }
+  #bar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 96vw; display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; background: rgba(10,14,22,.82); padding: 8px 10px; border-radius: 10px; border: 1px solid #263042; }
+  #bar button { background: #1a2232; color: #d8dee8; border: 1px solid #34405a; border-radius: 6px; padding: 5px 9px; cursor: pointer; font: inherit; }
+  #bar button.on { background: #c8442a; border-color: #ff6a4a; color: #fff; }
+  #bar .sep { width: 1px; background: #34405a; margin: 0 4px; }
+  .tag { position: fixed; transform: translate(-50%, -100%); pointer-events: none; text-align: center; white-space: nowrap; text-shadow: 0 1px 3px #000; }
+  .tag b { display: block; font-size: 15px; letter-spacing: .04em; }
+  .tag span { font-size: 12px; opacity: .75; }
+  #info { position: fixed; bottom: 10px; left: 10px; right: 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  #info div { cursor: pointer; background: rgba(10,14,22,.82); border: 1px solid #263042; border-radius: 8px; padding: 8px 10px; font-size: 12.5px; }
+  #info b { font-size: 13.5px; }
+  #info div.on { border-color: #c8442a; }
+  #info i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; box-shadow: 0 0 8px currentColor; }
+</style>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
+</head>
+<body>
+<div id="bar">
+  <button data-mode="loop" class="on">Döngü</button>
+  <button data-mode="run">Sadece koşu</button>
+  <button data-mode="attack">Saldırı</button>
+  <button data-mode="death">Ölüm</button>
+  <span class="sep"></span>
+  <button id="slow">Ağır çekim</button>
+  <span class="sep"></span>
+  <button data-cam="front" class="on">Önden</button>
+  <button data-cam="side">Yandan</button>
+  <button data-cam="close">Yakın</button>
+  <span class="sep"></span>
+  <button data-f="0" class="on">1 Kuduz</button><button data-f="1">2 Kukla</button><button data-f="2">3 Dört ayak</button><button data-f="3">4 Yığın</button>
+</div>
+<div id="info"></div>
+<script type="module">
+import * as THREE from 'three';
+
+// Four procedural zombie movement styles, side by side. Nothing here uses the shared animation clips:
+// every joint angle is computed from the creature's own gait, momentum and twitch state.
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));
+renderer.setSize(innerWidth, innerHeight);
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#1a2232');
+scene.fog = new THREE.FogExp2('#1a2232', 0.022);
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 200);
+scene.add(new THREE.HemisphereLight('#5d7090', '#10141c', 0.9));
+const moon = new THREE.DirectionalLight('#9fb4d8', 0.7); moon.position.set(-10, 20, 8); scene.add(moon);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), new THREE.MeshLambertMaterial({ color: '#9aa8c0' }));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+// distant tree line
+const treeMat = new THREE.MeshBasicMaterial({ color: '#0a0e14' });
+for (let i = 0; i < 70; i++) {
+  const a = Math.random() * Math.PI * 2, r = 30 + Math.random() * 25, h = 5 + Math.random() * 6;
+  const t = new THREE.Mesh(new THREE.ConeGeometry(h * 0.28, h, 5), treeMat);
+  t.position.set(Math.cos(a) * r, h / 2, Math.sin(a) * r - 10); scene.add(t);
+}
+// falling snow
+const flakes = new THREE.BufferGeometry(), FN = 700, fp = new Float32Array(FN * 3);
+for (let i = 0; i < FN; i++) { fp[i * 3] = (Math.random() - 0.5) * 40; fp[i * 3 + 1] = Math.random() * 12; fp[i * 3 + 2] = (Math.random() - 0.5) * 40 - 8; }
+flakes.setAttribute('position', new THREE.BufferAttribute(fp, 3));
+scene.add(new THREE.Points(flakes, new THREE.PointsMaterial({ color: '#c8d4e6', size: 0.06 })));
+
+// ---------- silhouette body ----------
+const SIL = new THREE.MeshBasicMaterial({ color: '#050608' });
+const cap = (r, len) => new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.01, len), 3, 7), SIL);
+let glowTex;
+function glow() {
+  if (glowTex) return glowTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, '#fff'); g.addColorStop(0.25, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  return (glowTex = new THREE.CanvasTexture(c));
+}
+function eyes(color) {
+  const g = new THREE.Group();
+  const core = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).lerp(new THREE.Color('#fff'), 0.35).multiplyScalar(1.6), fog: false, toneMapped: false });
+  const halo = new THREE.SpriteMaterial({ map: glow(), color, fog: false, toneMapped: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  for (const x of [-0.042, 0.042]) {
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.026, 6, 4), core); e.position.x = x; e.scale.set(1.3, 0.75, 0.6); g.add(e);
+    const s = new THREE.Sprite(halo); s.position.x = x; s.scale.setScalar(0.15); g.add(s);
+  }
+  g.userData = { halo, core };
+  return g;
+}
+
+function build(P) {
+  const w = P.wide || 1;
+  const root = new THREE.Group(), pivot = new THREE.Group(); root.add(pivot);
+  const hips = new THREE.Group(); pivot.add(hips);
+  const pelvis = cap(0.12 * w, 0.14 * w); pelvis.rotation.z = Math.PI / 2; hips.add(pelvis);
+  const spine = new THREE.Group(); hips.add(spine);
+  const chest = cap(0.16 * w, P.torso * 0.55); chest.position.y = P.torso * 0.5; chest.scale.z = 0.72; spine.add(chest);
+  const belly = cap(0.12 * w, P.torso * 0.3); belly.position.y = P.torso * 0.18; belly.scale.z = 0.7; spine.add(belly);
+  const neck = new THREE.Group(); neck.position.y = P.torso * 0.95; spine.add(neck);
+  const nk = cap(0.05, 0.08); nk.position.y = 0.05; neck.add(nk);
+  const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 1), SIL); head.scale.set(0.9, 1.12, 1); head.position.y = 0.16; neck.add(head);
+  const jaw = new THREE.Group(); jaw.position.set(0, 0.09, 0.03); neck.add(jaw);
+  const jm = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.05, 0.12), SIL); jm.position.set(0, -0.02, 0.05); jaw.add(jm);
+  const ey = eyes(P.eye); ey.position.set(0, 0.18, 0.115); neck.add(ey);
+  const arm = side => {
+    const sh = new THREE.Group(); sh.position.set(side * 0.2 * w, P.torso * 0.86, 0); spine.add(sh);
+    const up = cap(0.05 * (P.armR || 1), P.arm); up.position.y = -P.arm / 2; sh.add(up);
+    const el = new THREE.Group(); el.position.y = -P.arm; sh.add(el);
+    const fo = cap(0.042 * (P.armR || 1), P.fore); fo.position.y = -P.fore / 2; el.add(fo);
+    const hand = new THREE.Group(); hand.position.y = -P.fore; el.add(hand);
+    const palm = new THREE.Mesh(new THREE.IcosahedronGeometry(0.05, 0), SIL); palm.scale.set(1, 1.3, 0.6); hand.add(palm);
+    for (let k = -1; k <= 1; k++) {            // long claw fingers
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.014, P.claw, 4), SIL);
+      f.position.set(k * 0.028, -0.05 - P.claw / 2, 0.01); f.rotation.z = k * 0.15; f.rotation.x = Math.PI; hand.add(f);
+    }
+    return { sh, el, hand, side };
+  };
+  const leg = side => {
+    const hp = new THREE.Group(); hp.position.set(side * 0.1 * w, -0.04, 0); hips.add(hp);
+    const th = cap(0.065 * w, P.thigh); th.position.y = -P.thigh / 2; hp.add(th);
+    const kn = new THREE.Group(); kn.position.y = -P.thigh; hp.add(kn);
+    const sn = cap(0.055, P.shin); sn.position.y = -P.shin / 2; kn.add(sn);
+    const ft = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 0.22), SIL); ft.position.set(0, -P.shin - 0.02, 0.06); kn.add(ft);
+    return { hp, kn, side };
+  };
+  return { root, pivot, hips, spine, neck, jaw, eyes: ey, aL: arm(-1), aR: arm(1), lL: leg(-1), lR: leg(1), P };
+}
+
+// pose: every value is an angle (radians). Arms: x<0 swings forward/up, out>0 spreads outward, el bends the elbow.
+// Legs: x<0 swings forward, kn bends the knee backward. Hip height follows the lower foot unless hipY is given.
+function apply(c, S) {
+  const P = c.P;
+  const leg = (L, x, kn) => { L.hp.rotation.x = x; L.kn.rotation.x = kn; return P.thigh * Math.cos(x) + P.shin * Math.cos(x + kn); };
+  const hL = leg(c.lL, S.lL[0], S.lL[1]), hR = leg(c.lR, S.lR[0], S.lR[1]);
+  c.hips.position.y = S.hipY ?? (Math.max(hL, hR) + 0.05 + (S.bob || 0));
+  c.hips.rotation.set(S.hipX || 0, S.hipYaw || 0, S.hipRoll || 0);
+  c.spine.rotation.set(S.lean || 0, S.twist || 0, S.roll || 0);
+  c.neck.rotation.set(S.nX || 0, S.nY || 0, S.nZ || 0);
+  c.jaw.rotation.x = S.jaw || 0;
+  const arm = (A, v) => { A.sh.rotation.set(v[0], 0, A.side * (v[1] || 0)); A.el.rotation.x = -(v[2] || 0); A.hand.rotation.x = -(v[3] || 0); };
+  arm(c.aL, S.aL); arm(c.aR, S.aR);
+}
+
+// smooth pseudo-noise and jerky "snap" targets
+const nz = (t, s) => Math.sin(t * 1.7 + s) * 0.5 + Math.sin(t * 3.13 + s * 2.1) * 0.3 + Math.sin(t * 7.37 + s * 3.7) * 0.2;
+const hash = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const snap = (t, rate, s) => hash(Math.floor(t * rate) + s * 97) * 2 - 1;      // new random value `rate` times a second
+const ease = k => k * k * (3 - 2 * k), clamp01 = k => Math.max(0, Math.min(1, k));
+const easeIn = k => k * k, easeOut = k => 1 - (1 - k) * (1 - k);
+const mix = (a, b, k) => a + (b - a) * k;
+function lerpPose(A, B, k) {
+  const o = {};
+  for (const key of new Set([...Object.keys(A), ...Object.keys(B)])) {
+    const a = A[key] ?? (Array.isArray(B[key]) ? B[key].map(() => 0) : 0), b = B[key] ?? (Array.isArray(a) ? a.map(() => 0) : 0);
+    o[key] = Array.isArray(a) ? a.map((v, i) => mix(v, b[i] ?? 0, k)) : (key === 'hipY' && (A.hipY == null || B.hipY == null)) ? (B.hipY ?? A.hipY) : mix(a, b, k);
+  }
+  if (A.hipY == null && B.hipY == null) delete o.hipY;
+  return o;
+}
+
+// ---------- the four styles ----------
+// Each style: body proportions, run speed, and three pose functions (run, attack, death) of local time.
+const STYLES = [
+  {
+    name: 'KUDUZ', sub: 'çılgın koşucu', eye: '#ff1a10',
+    text: 'Öne kapanarak deli gibi koşar; kollar pompalamaz, önüne savrulur, kafa seğirir. 4 m kala sıçrayıp üstüne atılır, iki elle tırmalar. Vurulunca hızıyla yüzüstü kayar, kolları açılır, bir süre seğirir.',
+    body: { torso: 0.56, arm: 0.36, fore: 0.36, thigh: 0.45, shin: 0.45, claw: 0.09, eye: '#ff1a10' },
+    speed: 5.2, lungeAt: 4.2,
+    run(c, t, ph) {
+      const s = Math.sin(ph), s2 = Math.sin(ph + Math.PI);
+      return {
+        lL: [-0.95 * s - 0.1, 0.25 + 1.4 * clamp01(Math.sin(ph - 1.2))], lR: [-0.95 * s2 - 0.1, 0.25 + 1.4 * clamp01(Math.sin(ph + Math.PI - 1.2))],
+        bob: Math.abs(Math.cos(ph)) * 0.07, lean: 0.78 + Math.sin(ph * 2) * 0.08, twist: s * 0.25, roll: nz(t, 1) * 0.12,
+        nX: -0.75 + snap(t, 5, 2) * 0.18, nY: snap(t, 3, 3) * 0.35, nZ: snap(t, 4, 4) * 0.3, jaw: 0.45 + Math.abs(nz(t * 3, 5)) * 0.35,
+        aL: [-1.7 + Math.sin(ph * 1.31 + 1) * 0.9 + nz(t * 2, 6) * 0.5, 0.45 + Math.sin(ph * 0.7) * 0.4, 0.5 + nz(t * 2.5, 7) * 0.5, 0.3],
+        aR: [-1.9 + Math.sin(ph * 1.17) * 0.9 + nz(t * 2, 8) * 0.5, 0.55 + Math.sin(ph * 0.9 + 2) * 0.4, 0.4 + nz(t * 2.5, 9) * 0.5, 0.3],
+      };
+    },
+    // 0–0.55 s leap through the air, then savage two-handed clawing
+    attack(c, t) {
+      if (t < 0.55) {
+        const k = t / 0.55;
+        c.jump = { dist: 3.2 * easeOut(k), y: Math.sin(k * Math.PI) * 0.9 };
+        return { lL: [0.7, 1.4], lR: [0.4, 1.0], lean: 1.05 - k * 0.3, nX: -1.0, jaw: 0.9, aL: [-2.3, 0.6, 0.2, -0.4], aR: [-2.4, 0.55, 0.15, -0.4] };
+      }
+      c.jump = { dist: 3.2, y: 0 };
+      const u = t - 0.55, sw = Math.sin(u * 11), sw2 = Math.sin(u * 11 + Math.PI);
+      return {
+        lL: [-0.5, 1.2], lR: [0.3, 1.0], lean: 0.55 + sw * 0.12, twist: sw * 0.45, roll: snap(u, 6, 1) * 0.1,
+        nX: -0.5 + Math.sin(u * 17) * 0.2, nY: Math.sin(u * 13) * 0.3, nZ: snap(u, 8, 2) * 0.3, jaw: 0.6 + Math.sin(u * 20) * 0.3,
+        aL: [-2.6 + 1.9 * clamp01(sw), 0.35, 0.3 + 0.8 * clamp01(-sw), 0.6], aR: [-2.6 + 1.9 * clamp01(sw2), 0.35, 0.3 + 0.8 * clamp01(-sw2), 0.6],
+      };
+    },
+    // momentum faceplant: pitch forward, slide, limbs splay, spasms
+    death(c, t) {
+      const k = clamp01(t / 0.42), fall = easeIn(k);
+      c.pivot.rotation.x = fall * 1.5; c.pivot.position.y = fall * 0.12;
+      c.slide = 2.4 * (1 - Math.exp(-t * 2.2));
+      const twitch = Math.exp(-t * 0.9) * (t > 0.5 ? 1 : 0);
+      return {
+        lL: [mix(-0.4, -0.15, k), mix(1, 0.2, k)], lR: [mix(0.5, 0.25, k), mix(1.2, 1.1, k)], hipY: mix(0.95, 0.9, k),
+        lean: mix(0.8, 0.1, k), nX: mix(-0.6, 0.1, k), nY: mix(0, 0.9, k), nZ: mix(0, 0.4, k), jaw: 0.7,
+        aL: [mix(-1.5, -0.3, k), mix(0.4, 1.35, k), 0.4, 0], aR: [mix(-1.8, -2.6 + Math.sin(t * 23) * 0.35 * twitch, k), mix(0.5, 0.5, k), 0.9 + Math.sin(t * 17) * 0.4 * twitch, 0.5],
+      };
+    },
+  },
+  {
+    name: 'KUKLA', sub: 'ipleri kopuk kukla', eye: '#f2eeff',
+    text: 'Sanki görünmez iplerle çekiliyor: hareket kare kare takılır, kafa omzuna düşmüş, bir kol cansız sallanır, diz ters büküklür. Ara ara ani hamle yapar. Saldırıda kollar yukarı fırlar ve iner. Vurulunca ipleri kesilmiş gibi olduğu yere çöker.',
+    body: { torso: 0.6, arm: 0.4, fore: 0.4, thigh: 0.48, shin: 0.48, claw: 0.07, eye: '#f2eeff', wide: 0.85, armR: 0.85 },
+    speed: 1.5, burst: true, lungeAt: 1.4,
+    run(c, t, ph) {
+      const q = Math.floor(t * 9) / 9;                           // stop-motion: the pose updates 9 times a second
+      const pq = c.phq ?? ph; if (Math.floor(t * 9) !== c.qn) { c.qn = Math.floor(t * 9); c.phq = ph; }
+      const s = Math.sin(pq);
+      return {
+        lL: [-0.6 * s, -0.12 + 0.5 * clamp01(-s)], lR: [0.6 * s, -0.12 + 0.5 * clamp01(s)],          // knees lock slightly backwards
+        bob: 0.02, lean: 0.15 + snap(q, 2, 1) * 0.15, roll: Math.sin(pq) * 0.22, twist: snap(q, 3, 2) * 0.2,
+        nX: 0.25, nZ: 1.25 + snap(q, 2.5, 3) * 0.15, nY: snap(q, 1.5, 4) * 0.3, jaw: 0.25 + Math.abs(snap(q, 4, 5)) * 0.4,
+        aL: [-2.0 + snap(q, 3, 6) * 0.45, 0.25 + snap(q, 2, 7) * 0.2, 0.15, -0.2],
+        aR: [c.limp.a, 0.08, 0.05, 0],                          // dead arm: real pendulum, not quantised
+      };
+    },
+    attack(c, t) {
+      const cyc = (t % 0.8) / 0.8, up = cyc < 0.55, k = up ? clamp01(cyc / 0.12) : clamp01((cyc - 0.55) / 0.08);
+      const ax = up ? mix(-0.6, -3.0, k) : mix(-3.0, -0.5, k);
+      return {
+        lL: [-0.25, -0.1], lR: [0.2, -0.1], lean: up ? -0.15 : 0.5 * k, roll: snap(t, 6, 1) * 0.12,
+        nX: up ? -0.3 : 0.4, nZ: 1.1 + snap(t, 7, 2) * 0.3, jaw: up ? 0.9 : 0.2,
+        aL: [ax, 0.2, 0.1, 0], aR: [ax + 0.15, 0.2, 0.1, 0],
+      };
+    },
+    // strings cut: drops straight down into a heap, then slumps over
+    death(c, t) {
+      const k = clamp01(t / 0.22), d = easeIn(k), bounce = t > 0.22 ? Math.exp(-(t - 0.22) * 9) * Math.abs(Math.sin((t - 0.22) * 30)) * 0.06 : 0;
+      const tip = easeIn(clamp01((t - 0.9) / 0.7));
+      c.pivot.rotation.z = tip * 1.2; c.pivot.position.y = tip * 0.1;
+      return {
+        lL: [mix(0, -1.45, d), mix(0, 2.7, d)], lR: [mix(0, -1.3, d), mix(0, 2.6, d)], hipY: mix(1.0, 0.2, d) + bounce,
+        lean: mix(0.1, 1.25, d), roll: mix(0, 0.3, d), nX: mix(0.2, 1.1, d), nZ: mix(1.2, 0.6, d), jaw: 0.5,
+        aL: [mix(-2, 0.2, d), mix(0.3, 0.3, d), 0.1, 0], aR: [mix(0, 0.3, d), 0.2, 0.05, 0],
+      };
+    },
+  },
+  {
+    name: 'DÖRT AYAK', sub: 'hayvan gibi', eye: '#b6ff3c',
+    text: 'Gövde yere paralel, kollar ön bacak olmuş; dörtnala gelir, kafa kalkık, gözler hep sana kilitli. Çömelip uzun bir sıçrayışla atılır, üstüne çöküp hızlı hızlı tırmalar ve ısırır. Vurulunca yan döner, örümcek gibi kollarını bacaklarını içine kıvırır.',
+    body: { torso: 0.55, arm: 0.42, fore: 0.42, thigh: 0.42, shin: 0.44, claw: 0.11, eye: '#b6ff3c' },
+    speed: 6.2, lungeAt: 5,
+    run(c, t, ph) {
+      const s = Math.sin(ph), f = Math.sin(ph + 2.6), back = Math.sin(ph + 0.35);
+      return {
+        lL: [-0.3 - 0.8 * s, 0.9 + 0.5 * clamp01(-s)], lR: [-0.3 - 0.8 * back, 0.9 + 0.5 * clamp01(-back)],
+        hipY: 0.6 + Math.abs(Math.sin(ph)) * 0.13, lean: 1.38 + Math.sin(ph) * 0.12, twist: nz(t, 1) * 0.08,
+        nX: -1.35 + Math.sin(ph) * 0.12, nY: snap(t, 2, 2) * 0.15, jaw: 0.35 + Math.abs(Math.sin(ph)) * 0.3,
+        aL: [-1.45 - 0.75 * f, 0.15, 0.5 + 0.6 * clamp01(f), -0.6], aR: [-1.45 - 0.75 * Math.sin(ph + 2.9), 0.15, 0.5 + 0.6 * clamp01(Math.sin(ph + 2.9)), -0.6],
+      };
+    },
+    attack(c, t) {
+      if (t < 0.3) {          // crouch, wind up
+        const k = t / 0.3; c.jump = { dist: -0.3 * k, y: 0 };
+        return { lL: [-0.6, 2.0], lR: [-0.6, 2.0], hipY: 0.6 - 0.25 * k, lean: 1.45, nX: -1.4, jaw: 0.2, aL: [-1.3, 0.25, 1.3, -0.8], aR: [-1.3, 0.25, 1.3, -0.8] };
+      }
+      if (t < 0.85) {         // long pounce
+        const k = (t - 0.3) / 0.55; c.jump = { dist: -0.3 + 4.6 * easeOut(k), y: Math.sin(k * Math.PI) * 1.3 };
+        return { lL: [0.9, 0.4], lR: [1.0, 0.5], hipY: 0.7, lean: 1.25, nX: -1.2, jaw: 0.9, aL: [-2.6, 0.5, 0.1, -0.5], aR: [-2.6, 0.5, 0.1, -0.5] };
+      }
+      c.jump = { dist: 4.3, y: 0 };
+      const u = t - 0.85, a = Math.sin(u * 15), b = Math.sin(u * 15 + 2);
+      return {
+        lL: [-0.7, 2.1], lR: [-0.5, 2.0], hipY: 0.38, lean: 1.5 + a * 0.08, twist: a * 0.2,
+        nX: -0.9 + Math.sin(u * 9) * 0.35, nY: Math.sin(u * 7) * 0.25, jaw: 0.3 + clamp01(Math.sin(u * 9)) * 0.7,
+        aL: [-1.8 + a * 0.6, 0.3, 1.0 + a * 0.6, -0.4], aR: [-1.8 + b * 0.6, 0.3, 1.0 + b * 0.6, -0.4],
+      };
+    },
+    // rolls onto its side, limbs curl in like a dead spider, slow twitches
+    death(c, t) {
+      const k = easeOut(clamp01(t / 0.5)), curl = easeOut(clamp01((t - 0.3) / 1.6)), tw = Math.sin(t * 9) * Math.exp(-t * 0.8) * 0.25;
+      c.pivot.rotation.z = -k * 1.45; c.pivot.position.y = k * 0.25;
+      return {
+        lL: [mix(-0.3, -1.7, curl) + tw, mix(1.0, 2.5, curl)], lR: [mix(-0.3, -1.9, curl), mix(1.0, 2.4, curl) - tw], hipY: 0.55,
+        lean: mix(1.38, 0.9, k), nX: mix(-1.3, 0.3, k), jaw: 0.8,
+        aL: [mix(-1.45, -2.2, curl), mix(0.2, -0.3, curl), mix(0.5, 2.3, curl) + tw, 0.8], aR: [mix(-1.45, -2.1, curl) - tw, mix(0.2, -0.4, curl), mix(0.5, 2.2, curl), 0.8],
+      };
+    },
+  },
+  {
+    name: 'YIĞIN', sub: 'ağır sendeleyen', eye: '#ff7a10',
+    text: 'İri, geniş; her adımda öne yıkılacakmış gibi sendeler, kollar ağır sarkaç gibi sallanır, baş göğsüne düşmüş. Saldırıda doğrulup iki kolunu balyoz gibi indirir, sonra kucaklar gibi savurur. Vurulunca önce dizlerinin üstüne çöker, sallanır, sonra yana devrilir.',
+    body: { torso: 0.62, arm: 0.38, fore: 0.38, thigh: 0.42, shin: 0.42, claw: 0.06, eye: '#ff7a10', wide: 1.45, armR: 1.5 },
+    speed: 1.9, lurch: true, lungeAt: 1.6,
+    run(c, t, ph) {
+      const s = Math.sin(ph), sc = Math.cos(ph);
+      return {
+        lL: [-0.5 * s, 0.35 + 0.7 * clamp01(-s)], lR: [0.5 * s, 0.35 + 0.7 * clamp01(s)],
+        bob: Math.abs(sc) * 0.06 - 0.06, lean: 0.45 + clamp01(s * s) * 0.2, roll: s * 0.32, twist: -s * 0.25,
+        nX: 0.7 + nz(t, 2) * 0.1, nZ: s * 0.3, jaw: 0.3 + Math.abs(nz(t * 2, 3)) * 0.3,
+        aL: [c.swingL.a - 0.25, 0.22, 0.25, 0], aR: [c.swingR.a - 0.25, 0.22, 0.25, 0],   // heavy pendulum arms
+      };
+    },
+    attack(c, t) {
+      if (t < 1.6) {          // two sledgehammer blows
+        const cyc = (t % 0.8) / 0.8, up = cyc < 0.6, k = up ? easeOut(clamp01(cyc / 0.5)) : easeIn(clamp01((cyc - 0.6) / 0.12));
+        const ax = up ? mix(-0.6, -3.0, k) : mix(-3.0, -0.45, k);
+        return { lL: [-0.35, 0.5], lR: [0.3, 0.4], bob: up ? 0 : -0.12 * k, lean: up ? mix(0.5, -0.3, k) : mix(-0.3, 0.9, k), nX: up ? -0.4 : 0.6, jaw: up ? 0.9 : 0.4, aL: [ax, 0.1, 0.35, 0], aR: [ax, 0.1, 0.35, 0] };
+      }
+      const u = t - 1.6, a = Math.sin(u * 6);                   // then a crushing hug, arms sweeping in and out
+      return { lL: [-0.3, 0.5], lR: [0.25, 0.45], lean: 0.55, twist: a * 0.3, nX: 0.3, jaw: 0.7, aL: [-1.5, mix(1.2, -0.25, clamp01(a)), 0.6, 0], aR: [-1.5, mix(1.2, -0.25, clamp01(-a)), 0.6, 0] };
+    },
+    // knees buckle → kneels and sways → topples sideways
+    death(c, t) {
+      const kneel = easeIn(clamp01(t / 0.45)), sway = t > 0.45 && t < 1.4 ? Math.sin((t - 0.45) * 7) * 0.12 * (1.4 - t) : 0;
+      const tip = easeIn(clamp01((t - 1.3) / 0.6));
+      c.pivot.rotation.z = tip * 1.4 + sway; c.pivot.position.y = tip * 0.2;
+      return {
+        lL: [mix(-0.2, 0.05, kneel), mix(0.3, 1.6, kneel)], lR: [mix(0.2, -0.05, kneel), mix(0.3, 1.6, kneel)], hipY: mix(0.9, 0.45, kneel),
+        lean: mix(0.45, 0.35, kneel) + tip * 0.3, roll: sway, nX: mix(0.6, 1.0, kneel), nZ: tip * 0.5, jaw: 0.6,
+        aL: [mix(-0.4, 0.05, kneel), mix(0.2, 0.15, kneel) + tip * 0.8, 0.15, 0], aR: [mix(-0.4, 0.1, kneel), 0.15, 0.15, 0],
+      };
+    },
+  },
+];
+
+// ---------- creatures in lanes ----------
+const LANES = [-6, -2, 2, 6], START = -26, TARGET = 0;
+const tags = [], creatures = STYLES.map((st, i) => {
+  const c = build(st.body);
+  c.style = st; c.x = LANES[i]; c.root.position.set(c.x, 0, START);
+  c.limp = { a: 0, v: 0 }; c.swingL = { a: 0, v: 0 }; c.swingR = { a: 0, v: 0 };
+  c.state = 'run'; c.t = 0; c.ph = Math.random() * 6; c.z = START; c.speedNow = 0;
+  scene.add(c.root);
+  // target stake the creature charges at
+  const stake = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.6, 6), new THREE.MeshLambertMaterial({ color: '#3a4458' }));
+  stake.position.set(c.x, 0.8, TARGET + 0.6); scene.add(stake);
+  c.lane = stake;
+  const tag = document.createElement('div'); tag.className = 'tag'; tag.innerHTML = `<b style="color:${st.eye}">${st.name}</b><span>${st.sub}</span>`;
+  document.body.appendChild(tag); tags.push(tag);
+  return c;
+});
+document.getElementById('info').innerHTML = STYLES.map((s, i) => `<div class="${i ? '' : 'on'}"><b><i style="color:${s.eye}"></i>${s.name}</b> · ${s.sub}<br>${s.text}</div>`).join('');
+
+let mode = 'loop', slow = 1;
+function reset(c, z = START) {
+  c.state = 'run'; c.t = 0; c.z = z; c.jump = null; c.slide = 0; c.base = null; c.fade = 1;
+  c.pivot.rotation.set(0, 0, 0); c.pivot.position.set(0, 0, 0); c.root.visible = true; setFade(c, 1);
+  c.prevPose = null;
+}
+function setFade(c, k) { const u = c.eyes.userData; u.halo.opacity = k; c.eyes.visible = k > 0.02; }
+function start(m) {
+  mode = m;
+  creatures.forEach((c, i) => {
+    if (m === 'attack') { reset(c, TARGET - c.style.lungeAt); c.state = 'attack'; c.base = c.z; }
+    else if (m === 'death') reset(c, -9);
+    else reset(c, START - i * 0.01);
+  });
+}
+
+function step(c, dt) {
+  const st = c.style;
+  c.t += dt;
+  let S;
+  if (c.state === 'run') {
+    // speed profile: steady sprint, puppet bursts, lurching steps
+    let sp = st.speed;
+    if (st.burst) sp *= (c.t % 2.6) > 1.9 ? 3.2 : 0.75;
+    if (st.lurch) sp *= 0.35 + 1.3 * Math.max(0, Math.sin(c.ph));
+    const acc = (sp - c.speedNow) / Math.max(dt, 1e-3); c.speedNow = sp;
+    c.ph += dt * (2.2 + sp * (st.lurch ? 1.0 : 1.45));
+    c.z += sp * dt;
+    // pendulums for dangling / swinging arms
+    const pend = (p, drive, k = 22, d = 2.2) => { p.v += (-k * p.a - d * p.v + drive) * dt; p.a += p.v * dt; };
+    pend(c.limp, -acc * 0.25 + Math.sin(c.ph) * 4);
+    pend(c.swingL, Math.sin(c.ph) * 9, 16, 3.2); pend(c.swingR, -Math.sin(c.ph) * 9, 16, 3.2);
+    for (const p of [c.limp, c.swingL, c.swingR]) if (Math.abs(p.a) > 1.1) { p.a = Math.sign(p.a) * 1.1; p.v *= -0.3; }
+    S = st.run(c, c.t, c.ph);
+    const dist = TARGET - c.z;
+    if (mode === 'death' && c.t > 0.9) { c.state = 'death'; c.t = 0; c.base = c.z; c.prevPose = S; }
+    else if (mode !== 'run' && mode !== 'death' && dist <= st.lungeAt) { c.state = 'attack'; c.t = 0; c.base = c.z; c.prevPose = S; }
+    else if (mode === 'run' && c.z > TARGET - 1.2) reset(c);
+  } else if (c.state === 'attack') {
+    S = st.attack(c, c.t);
+    if (c.jump) c.z = c.base + c.jump.dist;
+    if (c.t > 2.8) { c.state = 'death'; c.t = 0; c.base = c.z; c.prevPose = S; }
+  } else if (c.state === 'death') {
+    S = st.death(c, c.t);
+    if (c.slide) c.z = c.base + c.slide;
+    if (c.t > 3.6) {
+      c.fade = Math.max(0, 1 - (c.t - 3.6) / 0.8); setFade(c, c.fade);
+      c.root.position.y = -(1 - c.fade) * 1.2;
+      if (c.t > 4.6) { const m = mode; if (m === 'attack') { reset(c, TARGET - st.lungeAt); c.state = 'attack'; c.base = c.z; } else reset(c, m === 'death' ? -9 : START); c.root.position.y = 0; }
+    }
+  }
+  // blend into a new state over 0.12 s so transitions snap but do not teleport
+  if (c.prevPose && c.t < 0.12) S = lerpPose(c.prevPose, S, c.t / 0.12);
+  else if (c.t >= 0.12) c.prevPose = null;
+  apply(c, S);
+  c.root.position.x = c.x; c.root.position.z = c.z;
+  if (c.jump) c.root.position.y = c.jump.y; else if (c.state !== 'death') c.root.position.y = 0;
+  // eyes flare while attacking
+  const u = c.eyes.userData;
+  if (c.state !== 'death') { u.halo.opacity = c.state === 'attack' ? 1 : 0.85; for (const s of c.eyes.children) if (s.isSprite) s.scale.setScalar(c.state === 'attack' ? 0.2 : 0.15); }
+  else if (c.t < 3.6) { const k = Math.max(0, 1 - c.t / 1.5); setFade(c, k); }
+}
+
+// ---------- camera ----------
+// front: all four lanes · side / close: follow the chosen creature (1–4)
+let cam = 'front', focus = 0;
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
+function camTarget() {
+  if (cam === 'front') { camPos.set(0, 2.3, 9); camLook.set(0, 0.9, -6); return; }
+  const c = creatures[focus], z = Math.min(1, c.z), x = c.x;
+  if (cam === 'side') { camPos.set(x + 6.5, 1.6, z + 0.5); camLook.set(x, 0.75, z); }
+  else { camPos.set(x + 2.3, 1.35, z + 2.6); camLook.set(x, 0.7, z); }
+}
+function placeCam(snap) {
+  camTarget();
+  creatures.forEach((c, i) => { const v = cam === 'front' || i === focus; c.lane.visible = v; if (!v) c.root.visible = false; else if (c.fade > 0) c.root.visible = true; });
+  if (snap) camera.position.copy(camPos); else camera.position.lerp(camPos, 0.12);
+  camera.lookAt(camLook);
+}
+function setFocus(i) {
+  focus = i;
+  document.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', +x.dataset.f === i));
+  document.querySelectorAll('#info div').forEach((x, k) => x.classList.toggle('on', k === i));
+  if (cam === 'front') { cam = 'side'; document.querySelectorAll('[data-cam]').forEach(x => x.classList.toggle('on', x.dataset.cam === 'side')); }
+  placeCam(true);
+}
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('on', x === b)); start(b.dataset.mode); });
+document.querySelectorAll('[data-cam]').forEach(b => b.onclick = () => { document.querySelectorAll('[data-cam]').forEach(x => x.classList.toggle('on', x === b)); cam = b.dataset.cam; placeCam(true); });
+document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => setFocus(+b.dataset.f));
+document.querySelectorAll('#info div').forEach((d, i) => d.onclick = () => setFocus(i));
+addEventListener('keydown', e => { if (e.key >= '1' && e.key <= '4') setFocus(+e.key - 1); });
+document.getElementById('slow').onclick = e => { slow = slow === 1 ? 0.3 : 1; e.target.classList.toggle('on', slow !== 1); };
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+
+const clock = new THREE.Clock(), _p = new THREE.Vector3();
+window.demo = { creatures, start, step, STYLES, setFocus, setCam: c => { cam = c; placeCam(true); }, render: () => { placeCam(true); renderer.render(scene, camera); } };   // for testing
+creatures.forEach((c, i) => { c.z = START - i * 3; });
+placeCam(true);
+function frame() {
+  const dt = Math.min(0.05, clock.getDelta()) * slow;
+  for (const c of creatures) step(c, dt);
+  for (let i = 0; i < FN; i++) { fp[i * 3 + 1] -= dt * 1.2; if (fp[i * 3 + 1] < 0) fp[i * 3 + 1] = 12; }
+  flakes.attributes.position.needsUpdate = true;
+  placeCam(false);
+  renderer.render(scene, camera);
+  creatures.forEach((c, i) => {
+    if (cam === 'front') _p.set(c.x, 2.1, TARGET + 0.6); else { c.neck.getWorldPosition(_p); _p.y += 0.6; }
+    _p.project(camera);
+    const on = _p.z < 1 && (cam === 'front' || i === focus);
+    tags[i].style.display = on ? '' : 'none';
+    tags[i].style.left = ((_p.x + 1) / 2 * innerWidth) + 'px'; tags[i].style.top = ((1 - _p.y) / 2 * innerHeight) + 'px';
+  });
+  requestAnimationFrame(frame);
+}
+frame();
+</script>
+</body>
+</html>
