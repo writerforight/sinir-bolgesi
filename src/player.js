@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { loadLibrary, makeCharacter, addProps, PALETTES } from './charanim.js';
 
 // On-foot player: F enters/leaves the truck, WASD walk (Shift run), mouse look (pointer lock),
 // right mouse aims, left mouse fires the rifle, R reloads.
@@ -33,6 +34,27 @@ export function init(game) {
     },
   };
   game.player = p;
+  p.vy = 0; p.grounded = true; p.airT = 0;
+  // swap the blocky placeholder for the rigged, animated character once it has loaded
+  loadLibrary().then(lib => {
+    const ch = makeCharacter(lib, PALETTES.hunter);
+    addProps(ch, 'hunter');
+    for (const c of [...model.children]) if (!c.isLight) c.visible = false;
+    model.add(ch.root);
+    // the third-person weapon now lives in the right hand
+    const rig = model.userData.rifle;
+    rig.visible = true;
+    ch.bones.handR.add(rig);
+    rig.position.set(0.02, 0.09, 0.04); rig.rotation.set(Math.PI / 2, 0, Math.PI);
+    p.rig = ch;
+    const A = ch.animator;
+    A.setBase('Idle_Loop');
+    game.events.on('shot', e => { if (!e.npc && !e.quiet && p.onFoot) A.play('Pistol_Shoot', { speed: 1.4 }); });
+    game.events.on('reload', e => { if (e.stage === 'out' && p.onFoot) A.play('Pistol_Reload', { speed: 3.0 / Math.max(1, (p.reloadTotal || 1.8)) * 0.9 }); });
+    game.events.on('melee', () => { if (p.onFoot) A.play('Sword_Attack', { speed: 1.6 }); });
+    game.events.on('playerHurt', () => { if (p.onFoot) A.play('Hit_Chest', { speed: 1.3 }); });
+    game.events.on('pickup', () => { if (p.onFoot) A.play('Interact', { speed: 1.5 }); });
+  });
   const hurt = document.createElement('div');
   hurt.id = 'hurt';
   document.body.appendChild(hurt);
@@ -94,6 +116,7 @@ export function init(game) {
     if (!game.started) return;
     if (e.code === 'KeyF') toggleVehicle(game);
     if (e.code === 'KeyR' && p.onFoot) reload(p, game);
+    if (e.code === 'Space' && p.onFoot && p.grounded && !p.downed) { p.vy = 5.2; p.grounded = false; p.airT = 0; p.jumpStart = true; }
     if (e.code === 'KeyV' && p.onFoot) { p.fps = !p.fps; game.survival?.toast?.(p.fps ? 'Birinci şahıs (V)' : 'Üçüncü şahıs (V)'); }
   });
   canvas.addEventListener('mousedown', e => {
@@ -275,7 +298,7 @@ export function update(game, dt) {
     p.torchTarget.position.copy(cam.position).addScaledVector(_v, 20);
   }
 
-  if (p.downed > 0) {                         // collapse into the snow
+  if (p.downed > 0 && !p.rig) {                // collapse into the snow
     p.model.rotation.x += (-1.45 - p.model.rotation.x) * Math.min(1, dt * 4);
     p.model.position.y = w.heightAt(p.position.x, p.position.z) + 0.25;
   } else if (p.model.rotation.x !== 0) p.model.rotation.x = 0;
@@ -311,14 +334,52 @@ export function update(game, dt) {
   const half = w.size / 2 - 6;
   p.position.x = THREE.MathUtils.clamp(p.position.x, -half, half);
   p.position.z = THREE.MathUtils.clamp(p.position.z, -half, half);
-  p.position.y += (w.heightAt(p.position.x, p.position.z) - p.position.y) * Math.min(1, dt * 15);   // sink into deep snow
+  const ground = w.heightAt(p.position.x, p.position.z);
+  if (!p.grounded) {                                  // jumping / falling
+    p.airT += dt; p.vy -= 13 * dt; p.position.y += p.vy * dt;
+    if (p.position.y <= ground && p.vy < 0) { p.position.y = ground; p.grounded = true; p.landT = 0.35; p.vy = 0; game.events.emit('land', { strength: 0.15, pos: p.position.clone(), foot: true }); }
+  } else if (ground < p.position.y - 0.6) { p.grounded = false; p.vy = 0; p.airT = 0.2; }   // walked off a ledge
+  else p.position.y += (ground - p.position.y) * Math.min(1, dt * 15);
+  p.landT = Math.max(0, (p.landT || 0) - dt);
 
   const adt = game.anim ? game.anim.gate(p, dt) : dt;   // stepped poses in the stop-motion styles
-  if (adt) animateBody(p, adt);
+  if (p.rig) animateRig(p, game, dt, adt);
+  else if (adt) animateBody(p, adt);
   animateViewmodel(p, game, dt);
   if (p.moving) {
     p.stepAcc += dt * (p.running ? 11 : 7.5) / Math.PI;
     if (p.stepAcc >= 1) { p.stepAcc -= 1; game.events.emit('step', { running: p.running, pos: p.position.clone() }); }
+  }
+}
+
+// --- rigged character: locomotion + weapon layers + aim pitch through the spine ---
+const _ax = new THREE.Vector3(), _q = new THREE.Quaternion(), _pq = new THREE.Quaternion();
+function animateRig(p, game, dt, adt) {
+  const A = p.rig.animator, m = p.model, d = p.moveDir || _d;
+  // facing: look direction when aiming / first person, otherwise where we walk
+  const targetYaw = p.aiming || p.fpsView || !p.moving ? p.yaw : Math.atan2(-d.x, -d.z);
+  let dy = targetYaw - m.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  m.rotation.y += dy * Math.min(1, dt * 9);
+  const speed = p.moving ? (p.running ? 6.4 : 3.2) : 0;
+  const def = game.weapons?.def, armed = def && !def.melee, axe = def?.melee;
+  // full-body / legs
+  if (p.downed > 0) A.setBase('Death01', { fade: 0.25 });
+  else if (!p.grounded) A.setBase(p.airT < 0.25 && p.vy > 0 ? 'Jump_Start' : 'Jump_Loop', { fade: 0.12 });
+  else if (p.landT > 0) A.setBase('Jump_Land', { fade: 0.08 });
+  else if (speed > 5) A.setBase('Sprint_Loop', { speed: 1.0, upperFromBase: !p.aiming });
+  else if (speed > 0) A.setBase(p.aiming ? 'Walk_Loop' : 'Jog_Fwd_Loop', { speed: p.aiming ? 0.8 : 0.85, upperFromBase: false });
+  else A.setBase('Idle_Loop', { upperFromBase: !armed && !axe });
+  // upper body: weapon pose (unless sprinting freely or in the air)
+  const free = (speed > 5 && !p.aiming) || !p.grounded || p.downed > 0;
+  A.setUpper(free ? null : armed ? (p.aiming ? 'Pistol_Aim_Neutral' : 'Pistol_Idle_Loop') : axe ? 'Sword_Idle' : (speed > 0 ? null : null));
+  if (adt) A.update(adt);
+  // bend the spine with the look pitch while holding a weapon (after the clips have posed it)
+  if (!free && armed) {
+    const chest = p.rig.bones.chest;
+    _ax.set(1, 0, 0).applyQuaternion(m.quaternion);                // character's right
+    chest.parent.getWorldQuaternion(_pq).invert();
+    _ax.applyQuaternion(_pq).normalize();
+    chest.quaternion.premultiply(_q.setFromAxisAngle(_ax, -p.pitch * 0.75));
   }
 }
 
