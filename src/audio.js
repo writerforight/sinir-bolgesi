@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 let ctx, master, musicGain, ambienceGain, motorGain, wheelGain;
-let nodes = [], started = false, muted = false, nextNote = 0, chordIndex = 0, nextEvent = 0, nextHowl = 0, nextFire = 0, nightActive = false, echoDelay;
+let nodes = [], started = false, muted = false, nextNote = 0, chordIndex = 0, nextEvent = 0, nextHowl = 0, nextFire = 0, nightActive = false, echoDelay, heliGain;
 const chords = [[0,3,7,10],[5,8,0,3],[2,5,9,0],[7,10,2,5]];
 const scale = [0,3,5,7,10,12,15,17,19];
 function target(p, v, t=.15) { p.setTargetAtTime(v, ctx.currentTime, t); }
@@ -15,6 +15,7 @@ export function init(game) {
  const rev=ctx.createConvolver(), ir=ctx.createBuffer(2,ctx.sampleRate*2,ctx.sampleRate);for(let c=0;c<2;c++){let a=ir.getChannelData(c);for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*Math.pow(1-i/a.length,2);}rev.buffer=ir;musicGain.connect(rev);rev.connect(master);
  echoDelay=ctx.createDelay(1.2);echoDelay.delayTime.value=.38;const fb=ctx.createGain();fb.gain.value=.18;echoDelay.connect(master);echoDelay.connect(fb);fb.connect(echoDelay);
  const wind=noiseSource(), wf=ctx.createBiquadFilter();wf.type='lowpass';wf.frequency.value=500;wind.connect(wf);wf.connect(ambienceGain);
+ const hn=noiseSource(),hf=ctx.createBiquadFilter(),hg=ctx.createGain(),ho=ctx.createOscillator(),pulse=ctx.createGain();hf.type='lowpass';hf.frequency.value=420;ho.frequency.value=12;pulse.gain.value=.45;ho.connect(pulse);pulse.connect(hg.gain);hg.gain.value=.5;heliGain=ctx.createGain();heliGain.gain.value=.0001;hn.connect(hf);hf.connect(hg);hg.connect(heliGain);heliGain.connect(master);ho.start();nodes.push(ho,pulse,hg,hf,heliGain);
  const grit=noiseSource(), gf=ctx.createBiquadFilter();gf.type='lowpass';gf.frequency.value=900;grit.connect(gf);gf.connect(wheelGain);
  const mn=noiseSource(), mf=ctx.createBiquadFilter();mf.type='lowpass';mf.frequency.value=180;mn.connect(mf);mf.connect(motorGain);
  const a=osc(42,'sawtooth'),b=osc(63,'triangle');a.g.connect(motorGain);b.g.connect(motorGain);a.g.gain.value=.0001;b.g.gain.value=.0001;
@@ -25,6 +26,9 @@ export function init(game) {
  game.events.on('weaponSwitch',()=>{if(ctx)weaponSwitchSound();});
  game.events.on('pickup',()=>{oneShotNoise(.085,.12,2600);const x=osc(880,'sine',.0001);target(x.g.gain,.04,.025);target(x.g.gain,.0001,.35);x.o.stop(ctx.currentTime+.5);});
  game.events.on('horde',e=>{if(!ctx)return;if(e?.state==='start')hordeStart();else if(e?.state==='end')hordeEnd();});
+ game.events.on('distantHorde',e=>{if(!ctx)return;const p=game.player?.onFoot?game.player.position:game.vehicle?.body?.position,dist=e?.pos&&p?.distanceTo?p.distanceTo(e.pos):300,vol=Math.max(.035,1/(1+dist*.012))*Math.min(1,Math.max(.5,e?.size||1)),t=ctx.currentTime,count=3+Math.floor(Math.random()*3);for(let i=0;i<count;i++){const o=ctx.createOscillator(),g=ctx.createGain(),f=ctx.createBiquadFilter(),at=t+i*.09;o.type='sawtooth';o.frequency.value=55+Math.random()*65;f.type='lowpass';f.frequency.value=600;g.gain.setValueAtTime(.0001,at);g.gain.linearRampToValueAtTime(.025*vol/count,at+.45);g.gain.setValueAtTime(.02*vol/count,at+1.6);g.gain.exponentialRampToValueAtTime(.0001,at+3.4);o.connect(f);f.connect(g);g.connect(master);g.connect(echoDelay);o.start(at);o.stop(at+3.45);}});
+ game.events.on('heli',e=>{if(!ctx||!heliGain)return;if(e?.state==='far'){target(heliGain.gain,.0001,2);return;}const dist=Math.max(0,e?.dist||400),level=.14*Math.pow(Math.max(0,Math.min(1,(400-dist)/370)),1.5);target(heliGain.gain,level,.35);});
+ game.events.on('traffic',e=>{if(!ctx)return;const t=ctx.currentTime,dist=Math.max(0,e?.dist||0),level=.11/(1+dist*.012),o=ctx.createOscillator(),n=ctx.createBufferSource(),b=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate),a=b.getChannelData(0),f=ctx.createBiquadFilter(),g=ctx.createGain();for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1;n.buffer=b;o.type='sawtooth';o.frequency.setValueAtTime(175,t);o.frequency.exponentialRampToValueAtTime(65,t+2);f.type='lowpass';f.frequency.setValueAtTime(700,t);f.frequency.exponentialRampToValueAtTime(180,t+2);g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(level,t+.18);g.gain.exponentialRampToValueAtTime(.0001,t+2);o.connect(f);n.connect(f);f.connect(g);g.connect(master);o.start(t);n.start(t);o.stop(t+2.05);n.stop(t+2.05);});
  game.events.on('trade',()=>{if(!ctx)return;const t=ctx.currentTime;oneShotNoise(.055,.11,4200);const x=ctx.createOscillator(),g=ctx.createGain(),f=ctx.createBiquadFilter();x.type='triangle';x.frequency.setValueAtTime(1750,t);x.frequency.exponentialRampToValueAtTime(680,t+.16);f.type='highpass';f.frequency.value=700;g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.075,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+.19);x.connect(f);f.connect(g);g.connect(master);x.start(t);x.stop(t+.2);oneShotNoise(.018,.19,900);});
  game.events.on('npc',e=>{if(ctx&&e?.state==='join'){warmNote(440,0);warmNote(554.37,.13);}});
  game.events.on('refuel',()=>{oneShotNoise(.055,.7,760);});
