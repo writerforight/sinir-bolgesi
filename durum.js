@@ -1,15 +1,17 @@
 window.DURUM = {
   "proje": "Sınır Bölgesi — karlı açık dünya",
-  "simdi": "14:26 · Bekliyor: ChatGPT 3 iş yapıyor (gez-arpacık, araç hasarı, büyüyen kamp). 14:30'da test ederim.",
-  "faz": "M4–M6 + estetik: silahlar, zombi türleri, dost NPC, yol, aurora, gökyüzü",
+  "simdi": "14:58 · Döngü bitti. Oyunu ./oyna.sh ile aç.",
+  "faz": "Döngü bitti — M4 silahlar, M5 zombi türleri + sürü gecesi, M6 NPC/tüccar/kamp, yol, derin kar, aurora, gökyüzü, ışık, 7 sefer",
   "gorevler": [
+    {"id": 50, "baslik": "Kamp büyümesi, araç hasarı, derin kar, ışık huzmeleri, silah çubuğu, buz/nefes, renk tonu", "sahip": "chatgpt", "durum": "bitti"},
+    {"id": 51, "baslik": "Sürü gecesi (her 3. gece), 7 seferlik zincir", "sahip": "claude", "durum": "bitti"},
     {"id": 40, "baslik": "M4 · Silah sistemi: tüfek (balistik+dürbün), pompalı, tabanca, arbalet (sessiz), balta; gez-göz nişan", "sahip": "claude", "durum": "bitti"},
-    {"id": 41, "baslik": "M4 · Silah modelleri + gez/arpacık (weaponModels.js), silah sesleri", "sahip": "chatgpt", "durum": "yapılıyor"},
+    {"id": 41, "baslik": "M4 · Silah modelleri + gez/arpacık (weaponModels.js), silah sesleri", "sahip": "chatgpt", "durum": "bitti"},
     {"id": 42, "baslik": "M5 · Zombi türleri: koşucu, iri, çığlıkçı, donmuş, sürünen; bacak vuruşu", "sahip": "claude", "durum": "bitti"},
     {"id": 43, "baslik": "M5 · Zombi türü sesleri", "sahip": "chatgpt", "durum": "bitti"},
     {"id": 44, "baslik": "M6 · Dost NPC: tüccar, mahsur kalanlar, yoldaş AI (npcs.js)", "sahip": "claude", "durum": "bitti"},
-    {"id": 45, "baslik": "M6 · NPC modelleri (npcModels.js) + takas ekranı (trader.js)", "sahip": "chatgpt", "durum": "yapılıyor"},
-    {"id": 46, "baslik": "Estetik · Kuzey ışıkları, yıldız/ay/kayan yıldız, ağaçtan kar dökülmesi", "sahip": "chatgpt", "durum": "yapılıyor"},
+    {"id": 45, "baslik": "M6 · NPC modelleri (npcModels.js) + takas ekranı (trader.js)", "sahip": "chatgpt", "durum": "bitti"},
+    {"id": 46, "baslik": "Estetik · Kuzey ışıkları, yıldız/ay/kayan yıldız, ağaçtan kar dökülmesi", "sahip": "chatgpt", "durum": "bitti"},
     {"id": 47, "baslik": "Estetik · Yol + kar direkleri, yumuşak kar zemini, haritada yol", "sahip": "claude", "durum": "bitti"},
     {"id": 30, "baslik": "M3 · Araç: CC0 pikabın gömülü tekerleklerini kes, dönen/yaylanan simüle tekerlekleri geri getir", "sahip": "claude", "durum": "bitti"},
     {"id": 31, "baslik": "M3 · FPS modu (V): birinci şahıs, elde tüfek (viewmodel), yürüme sallantısı, geri tepme, şarjör animasyonu", "sahip": "claude", "durum": "bitti"},
@@ -41,6 +43,7 @@ window.DURUM = {
     {"id": 16, "baslik": "Tarayıcı testçisi: ChatGPT'nin modüllerini oynayıp coord/shared/PLAYTEST_LOG.md'ye yaz", "sahip": "claude", "durum": "bitti"}
   ],
   "gunluk": [
+    {"zaman": "2026-12-21 14:58", "ajan": "claude", "metin": "1 saatlik döngü bitti. 33 modül, son regresyon hatasız (~7 ms/kare). ChatGPT 20+ iş yaptı (modeller, sesler, efektler, UI, seferler)."},
     {"zaman": "2026-12-21 14:12", "ajan": "claude", "metin": "Loop: M4 silahlar, M5 zombi türleri, M6 NPC davranışı, yol ve yumuşak kar bitti. ChatGPT paralelde: NPC modelleri, takas ekranı, ağaç karı, gez-arpacık."},
     {"zaman": "2026-12-21 13:49", "ajan": "claude", "metin": "M3 bitti: FPS modu (V) elde tüfekle; karakter nefes/eğilme/geri tepme/şarjör/bayılma animasyonları; zombi modu (gece varsayılan, menüden ayarlanır); ChatGPT: hayvan yürüyüş/dörtnala/otlama/ölüm animasyonları + şarjör ve zombi sesleri. Regresyon: hata yok, ~6 ms/kare."},
     {"zaman": "2026-12-21 13:42", "ajan": "claude", "metin": "M3 başladı: animasyonlar, FPS modu, zombi modu. Araçta CC0 modelin sabit tekerlekleri kesildi; simüle tekerlekler (dönüş+süspansiyon) yine görünüyor — kullanıcının açık isteği."},
