@@ -3,7 +3,24 @@ import * as THREE from 'three';
 // Zombie mode. Setting game.settings.zombies: 'night' (default) | 'always' | 'off'.
 // Zombies climb out of the snow out of sight, shamble around, and chase what they hear or see.
 // Head shots kill at once, body shots take three. The truck runs them over.
-const POOL = 8, MAX_ACTIVE = 6;
+const POOL = 9, MAX_ACTIVE = 6;
+// walker: the classic · runner: fast and fragile · brute: huge, slow, knocks you down
+// screamer: shrieks to call every zombie nearby · frozen: ice body, bullets bounce, the axe shatters it
+// crawler: drags itself along the ground (also what a leg-shot walker becomes)
+const TYPES = {
+  walker:   { w: 40, hp: 3, walk: 0.8, run: 1.7, size: 1,    bite: 12 },
+  runner:   { w: 20, hp: 2, walk: 1.0, run: 3.4, size: 0.95, bite: 10, thin: 0.85 },
+  brute:    { w: 10, hp: 9, walk: 0.6, run: 1.35, size: 1.38, bite: 25, wide: 1.25, push: 2.5 },
+  screamer: { w: 10, hp: 2, walk: 0.9, run: 2.1, size: 1.02, bite: 8,  thin: 0.8 },
+  frozen:   { w: 12, hp: 4, walk: 0.7, run: 1.5, size: 1.05, bite: 14, ice: true },
+  crawler:  { w: 8,  hp: 2, walk: 0.5, run: 0.95, size: 1,  bite: 8,  crawl: true },
+};
+function pickType(r) {
+  let x = r * Object.values(TYPES).reduce((a, t) => a + t.w, 0);
+  for (const [k, t] of Object.entries(TYPES)) { x -= t.w; if (x <= 0) return k; }
+  return 'walker';
+}
+const shards = [];
 const _v = new THREE.Vector3(), _u = new THREE.Vector3();
 
 export function init(game) {
@@ -12,8 +29,8 @@ export function init(game) {
   const list = [];
   for (let i = 0; i < POOL; i++) list.push(makeZombie(game, i));
   const targets = [];
-  for (const z of list) targets.push(z.headTarget, z.bodyTarget);
-  game.zombies = { list, targets, noise: null };
+  for (const z of list) targets.push(z.headTarget, z.bodyTarget, z.legTarget);
+  game.zombies = { list, targets, noise: null, setType: (z, t) => { applyType(z, t); z.hp = TYPES[t].hp; } };   // setType: console/testing
 
   // gunshots carry far: every zombie within 90 m comes to look
   game.events.on('shot', e => { if (e.silent || e.quiet) return; game.zombies.noise = { pos: e.origin.clone(), t: game.time }; });
@@ -76,17 +93,57 @@ function makeZombie(game, i) {
     state: 'dormant', t: 0, hp: 3, phase: rnd() * 6, limp: 0.6 + rnd() * 0.6,
     speedWalk: 0.7 + rnd() * 0.3, speedRun: rnd() < 0.3 ? 2.9 : 1.7,   // some of them are fast
     groanT: 2 + rnd() * 6, attackT: 0, stagger: 0, deathT: 0, deathDir: 1, wander: rnd() * 6.28,
-    rnd,
+    rnd, skinMat: skin, shirtMat: shirt, chest, baseSkin: skin.color.clone(), baseShirt: shirt.color.clone(), type: 'walker', def: TYPES.walker,
   };
   const head0 = new THREE.Vector3(), body0 = new THREE.Vector3();
   z.headTarget = { center: head0, radius: 0.24 * s, kind: 'zombie', alive: false, onHit: (d, p, dir) => hit(game, z, 3 * d, dir, true) };
   z.bodyTarget = { center: body0, radius: 0.42 * s, kind: 'zombie', alive: false, onHit: (d, p, dir) => hit(game, z, d, dir, false) };
+  z.legTarget = { center: new THREE.Vector3(), radius: 0.3 * s, kind: 'zombie', alive: false, onHit: (d, p, dir) => hit(game, z, d * 0.7, dir, false, true) };
   return z;
 }
 
-function hit(game, z, dmg, dir, head) {
+// dress a pooled zombie as a type
+function applyType(z, type) {
+  const d = TYPES[type];
+  z.type = type; z.def = d; z.crawl = !!d.crawl; z.screamed = false;
+  z.hips.rotation.set(0, 0, 0); z.g.rotation.x = 0;
+  z.speedWalk = d.walk * (0.9 + z.rnd() * 0.2); z.speedRun = d.run * (0.9 + z.rnd() * 0.2);
+  const s = d.size * (0.95 + z.rnd() * 0.1);
+  z.scale = s;
+  z.g.scale.set(s * (d.wide || d.thin || 1), s, s * (d.wide || 1));
+  z.headTarget.radius = 0.24 * s; z.bodyTarget.radius = 0.42 * s * (d.wide || 1); z.legTarget.radius = 0.3 * s;
+  z.skinMat.color.copy(z.baseSkin); z.shirtMat.color.copy(z.baseShirt);
+  for (const m of [z.skinMat, z.shirtMat]) { m.transparent = false; m.opacity = 1; m.emissive?.set('#000000'); m.roughness = 0.9; m.metalness = 0; }
+  if (d.ice) {
+    z.skinMat.color.set('#a8d8f0'); z.shirtMat.color.set('#7fb2d0');
+    for (const m of [z.skinMat, z.shirtMat]) { m.emissive.set('#1d4a66'); m.roughness = 0.2; m.metalness = 0.1; m.transparent = true; m.opacity = 0.88; }
+  }
+  if (type === 'screamer') z.skinMat.color.set('#b9b49a');
+  if (type === 'brute') z.shirtMat.color.set('#3d2f2a');
+  z.g.visible = true; z.g.position.y = z.pos.y;
+}
+
+function shatter(game, z) {
+  // frozen zombies burst into ice shards instead of falling
+  const geo = new THREE.TetrahedronGeometry(0.12, 0);
+  const mat = new THREE.MeshStandardMaterial({ color: '#bfe6ff', emissive: '#244c66', roughness: 0.15, transparent: true, opacity: 0.9, flatShading: true });
+  for (let i = 0; i < 14; i++) {
+    const m = new THREE.Mesh(geo, mat.clone());
+    m.position.copy(z.pos).add(_v.set((Math.random() - 0.5) * 0.6, 0.4 + Math.random() * 1.4, (Math.random() - 0.5) * 0.6));
+    m.scale.setScalar(0.6 + Math.random() * 1.4);
+    game.scene.add(m);
+    shards.push({ m, v: new THREE.Vector3((Math.random() - 0.5) * 6, 2 + Math.random() * 4, (Math.random() - 0.5) * 6), spin: new THREE.Vector3(Math.random() * 8, Math.random() * 8, 0), t: 2.5 });
+  }
+  z.g.visible = false;
+  z.state = 'sink'; z.t = 2.9;
+}
+
+function hit(game, z, dmg, dir, head, leg) {
   if (z.state === 'dead' || z.state === 'dormant') return;
+  if (z.def.ice) dmg *= game.weapons?.current === 'axe' ? 2.2 : 0.5;   // bullets chip the ice, the axe splits it
   z.hp -= dmg;
+  // a leg shot on a walker/runner cripples it: it falls and crawls on
+  if (leg && !z.crawl && z.hp > 0 && (z.type === 'walker' || z.type === 'runner')) { z.crawl = true; z.speedRun = 1; z.speedWalk = 0.5; game.events.emit('zombie', { state: 'hit', type: 'crawler', pos: z.pos.clone() }); }
   z.stagger = 1;
   z.vel.addScaledVector(_v.set(dir.x, 0, dir.z).normalize(), head ? 1.5 : 2.5);
   game.events.emit('zombie', { state: 'hit', pos: z.pos.clone(), head });
@@ -99,8 +156,9 @@ function die(game, z, dir) {
   // fall away from the hit, onto the back or the face
   const local = _v.copy(dir).applyAxisAngle(_u.set(0, 1, 0), -(z.heading + Math.PI));
   z.deathDir = local.z > 0 ? 1 : -1;            // pushed backwards → falls on its back
-  z.headTarget.alive = z.bodyTarget.alive = false;
-  game.events.emit('zombie', { state: 'die', pos: z.pos.clone() });
+  z.headTarget.alive = z.bodyTarget.alive = z.legTarget.alive = false;
+  game.events.emit('zombie', { state: 'die', type: z.type, pos: z.pos.clone() });
+  if (z.def.ice) shatter(game, z);
 }
 
 function spawn(game, z, around) {
@@ -114,10 +172,11 @@ function spawn(game, z, around) {
     if (Math.abs(x) > w.size / 2 - 20 || Math.abs(zz) > w.size / 2 - 20 || w.onIce(x, zz)) continue;
     if (w.camp && Math.hypot(x - w.camp.position.x, zz - w.camp.position.z) < 25) continue;   // fire keeps them off
     z.pos.set(x, w.heightAt(x, zz) - 1.8, zz);
-    z.state = 'rise'; z.t = 0; z.hp = 3; z.stagger = 0; z.vel.set(0, 0, 0);
+    applyType(z, pickType(z.rnd()));
+    z.state = 'rise'; z.t = 0; z.hp = z.def.hp; z.stagger = 0; z.vel.set(0, 0, 0);
     z.g.visible = true; z.g.rotation.set(0, z.heading, 0);
-    z.headTarget.alive = z.bodyTarget.alive = true;
-    game.events.emit('zombie', { state: 'groan', pos: z.pos.clone() });
+    z.headTarget.alive = z.bodyTarget.alive = z.legTarget.alive = true;
+    game.events.emit('zombie', { state: 'groan', type: z.type, pos: z.pos.clone() });
     game.events.emit('impact', { strength: 0.25, pos: _v.set(x, w.heightAt(x, zz), zz).clone() });   // snow bursts up
     return true;
   }
@@ -141,12 +200,13 @@ export function update(game, dt) {
     if (free && spawn(game, free, target)) Z.spawnT = 4 + Math.random() * 5;
   }
 
+  updateShards(dt);
   const v = game.vehicle;
   for (const z of Z.list) {
     if (z.state === 'dormant') continue;
     z.t += dt;
     const g = z.g;
-    if (!active && (z.state === 'wander' || z.state === 'chase' || z.state === 'attack')) { z.state = 'sink'; z.t = 0; z.headTarget.alive = z.bodyTarget.alive = false; }
+    if (!active && (z.state === 'wander' || z.state === 'chase' || z.state === 'attack')) { z.state = 'sink'; z.t = 0; z.headTarget.alive = z.bodyTarget.alive = z.legTarget.alive = false; }
 
     if (z.state === 'rise') {                               // clawing out of the snow
       const k = Math.min(1, z.t / 2.2);
@@ -170,7 +230,23 @@ export function update(game, dt) {
       // --- brain ---
       const dx = target.x - z.pos.x, dz = target.z - z.pos.z, dist = Math.hypot(dx, dz);
       const heard = Z.noise && game.time - Z.noise.t < 8 && Z.noise.pos.distanceTo(z.pos) < 90;
-      if (z.state === 'wander' && (dist < 32 || heard)) { z.state = 'chase'; game.events.emit('zombie', { state: 'groan', pos: z.pos.clone() }); }
+      // screamers shriek once when they spot you and call everything within 150 m
+      if (z.type === 'screamer' && !z.screamed && dist < 40 && (z.state === 'wander' || z.state === 'chase')) {
+        z.screamed = true; z.state = 'scream'; z.t = 0;
+        game.events.emit('zombie', { state: 'scream', type: 'screamer', pos: z.pos.clone() });
+        Z.noise = { pos: z.pos.clone(), t: game.time };
+        for (const o of Z.list) if (o !== z && o.state === 'wander' && o.pos.distanceTo(z.pos) < 150) o.state = 'chase';
+      }
+      if (z.state === 'scream') {
+        animateScream(z, dt);
+        if (z.t > 2) z.state = 'chase';
+        z.neck.getWorldPosition(z.headTarget.center); z.headTarget.center.y += 0.15 * z.scale;
+        z.torso.getWorldPosition(z.bodyTarget.center); z.bodyTarget.center.y += 0.3 * z.scale;
+    z.hips.getWorldPosition(z.legTarget.center); z.legTarget.center.y -= 0.4 * z.scale;
+        z.hips.getWorldPosition(z.legTarget.center); z.legTarget.center.y -= 0.4 * z.scale;
+        continue;
+      }
+      if (z.state === 'wander' && (dist < 32 || heard)) { z.state = 'chase'; game.events.emit('zombie', { state: 'groan', type: z.type, pos: z.pos.clone() }); }
       if (z.state === 'chase' && dist > 70 && !heard) z.state = 'wander';
       let goal = null, speed = 0;
       if (z.state === 'wander') {
@@ -196,7 +272,14 @@ export function update(game, dt) {
       if (z.biteT > 0) {
         z.biteT -= dt;
         if (z.biteT <= 0 && z.state === 'attack' && dist < reach + 0.4) {
-          if (onFoot) player.damage?.(12, 'zombie');
+          if (onFoot) {
+            player.damage?.(z.def.bite, 'zombie');
+            if (z.def.push) {                         // the brute knocks you back
+              const k = z.def.push / Math.max(0.5, dist);
+              player.position.x += (target.x - z.pos.x) * k * 0.5; player.position.z += (target.z - z.pos.z) * k * 0.5;
+              game.events.emit('impact', { strength: 0.5, pos: player.position.clone() });
+            }
+          }
           else if (game.survival) { game.survival.health = Math.max(0, game.survival.health - 3); game.events.emit('impact', { strength: 0.2, pos: z.pos.clone() }); }
         }
       }
@@ -229,7 +312,7 @@ export function update(game, dt) {
 
       // groans now and then
       z.groanT -= dt;
-      if (z.groanT <= 0) { z.groanT = 4 + z.rnd() * 6; game.events.emit('zombie', { state: 'groan', pos: z.pos.clone() }); }
+      if (z.groanT <= 0) { z.groanT = 4 + z.rnd() * 6; game.events.emit('zombie', { state: z.crawl && z.rnd() < 0.5 ? 'drag' : 'groan', type: z.crawl ? 'crawler' : z.type, pos: z.pos.clone() }); }
 
       animateShamble(z, dt);
       // footprints
@@ -243,7 +326,49 @@ export function update(game, dt) {
   }
 }
 
+function updateShards(dt) {
+  for (let i = shards.length - 1; i >= 0; i--) {
+    const s = shards[i];
+    s.t -= dt; s.v.y -= 9.8 * dt;
+    s.m.position.addScaledVector(s.v, dt);
+    s.m.rotation.x += s.spin.x * dt; s.m.rotation.y += s.spin.y * dt;
+    if (s.m.position.y < 0 && s.v.y < 0) { s.v.multiplyScalar(0.3); s.v.y = Math.abs(s.v.y) * 0.3; }
+    s.m.material.opacity = Math.min(0.9, s.t);
+    if (s.t <= 0) { s.m.parent?.remove(s.m); shards.splice(i, 1); }
+  }
+}
+
+function animateScream(z, dt) {
+  // stops dead, throws the head back, arms up, jaw wide open
+  const k = Math.min(1, z.t * 4);
+  z.torso.rotation.x += (0.35 - z.torso.rotation.x) * k;
+  z.neck.rotation.x = 0.6 * k + Math.sin(z.t * 40) * 0.05;
+  z.jaw.rotation.x = 0.6 * k;
+  z.armL.rotation.x = z.armR.rotation.x = 2.4 * k + Math.sin(z.t * 30) * 0.1;
+  z.armL.rotation.z = -0.5 * k; z.armR.rotation.z = 0.5 * k;
+}
+
+function animateCrawl(z, dt) {
+  const sp = z.speedNow || 0;
+  z.phase += dt * (1.2 + sp * 3);
+  const ph = z.phase;
+  z.hips.position.y = 0.32 + Math.abs(Math.sin(ph)) * 0.03;
+  z.hips.rotation.x = -1.35;                         // lying on its front
+  z.torso.rotation.set(0.15, Math.sin(ph) * 0.15, Math.sin(ph) * 0.1);
+  // arms pull alternately, legs drag limp
+  z.armL.rotation.x = 1.9 + Math.sin(ph) * 0.7; z.armR.rotation.x = 1.9 - Math.sin(ph) * 0.7;
+  z.armL.rotation.z = -0.3; z.armR.rotation.z = 0.3;
+  z.armL.userData.el.rotation.x = 0.6 + Math.max(0, Math.cos(ph)) * 0.6;
+  z.armR.userData.el.rotation.x = 0.6 + Math.max(0, -Math.cos(ph)) * 0.6;
+  z.legL.rotation.x = -0.1 + Math.sin(ph * 0.5) * 0.05; z.legR.rotation.x = -0.2;
+  z.legL.userData.kn.rotation.x = -0.2; z.legR.userData.kn.rotation.x = -0.1;
+  z.neck.rotation.x = 1.0; z.neck.rotation.z = Math.sin(ph * 0.5) * 0.2;
+  z.jaw.rotation.x = Math.max(0, Math.sin(ph * 2)) * 0.3;
+}
+
 function animateShamble(z, dt) {
+  if (z.crawl) { z.stagger = Math.max(0, z.stagger - dt * 1.8); z.lunge = 0; return animateCrawl(z, dt); }
+  z.hips.rotation.x = 0;
   z.stagger = Math.max(0, z.stagger - dt * 1.8);
   z.lunge = Math.max(0, (z.lunge || 0) - dt * 2.5);
   const sp = z.speedNow || 0;
