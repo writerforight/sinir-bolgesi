@@ -105,7 +105,7 @@ function makeZombie(game, i) {
 // dress a pooled zombie as a type
 function applyType(z, type) {
   const d = TYPES[type];
-  z.type = type; z.def = d; z.crawl = !!d.crawl; z.screamed = false;
+  z.type = type; z.def = d; z.crawl = !!d.crawl; z.screamed = false; z.hordeGoal = false;
   z.hips.rotation.set(0, 0, 0); z.g.rotation.x = 0;
   z.speedWalk = d.walk * (0.9 + z.rnd() * 0.2); z.speedRun = d.run * (0.9 + z.rnd() * 0.2);
   const s = d.size * (0.95 + z.rnd() * 0.1);
@@ -189,15 +189,33 @@ export function update(game, dt) {
   const mode = game.settings.zombies;
   const day = game.weather?.daylight ?? 1;
   const active = mode === 'always' || (mode === 'night' && day < 0.3);
+  // horde nights: every third night more of them rise, faster, and head for the camp
+  const night = day < 0.3;
+  if (night && !Z.wasNight) {
+    Z.nights = (Z.nights || 0) + 1;
+    Z.horde = mode !== 'off' && Z.nights % 3 === 0;
+    if (Z.horde) { game.survival?.toast?.('SÜRÜ GECESİ — kampı savun, sabaha kadar dayan!'); game.events.emit('horde', { state: 'start' }); }
+  }
+  if (!night && Z.wasNight && Z.horde) {
+    Z.horde = false;
+    for (const id of ['rifle', 'shotgun', 'pistol']) if (game.weapons?.state[id]) game.weapons.state[id].reserve += { rifle: 10, shotgun: 12, pistol: 24 }[id];
+    game.survival?.toast?.('Şafak söktü, sürüyü atlattın · mermi ödülü');
+    game.events.emit('horde', { state: 'end' });
+  }
+  Z.wasNight = night;
+  const maxActive = Z.horde ? Z.list.length : MAX_ACTIVE;
   const player = game.player, onFoot = player?.onFoot;
   const target = onFoot ? player.position : game.vehicle.body.position;
   const alive = Z.list.filter(z => z.state !== 'dormant' && z.state !== 'dead' && z.state !== 'sink');
 
   // spawn while active, retreat into the snow at dawn / when switched off
   Z.spawnT = (Z.spawnT || 0) - dt;
-  if (active && alive.length < MAX_ACTIVE && Z.spawnT <= 0) {
+  if (active && alive.length < maxActive && Z.spawnT <= 0) {
     const free = Z.list.find(z => z.state === 'dormant');
-    if (free && spawn(game, free, target)) Z.spawnT = 4 + Math.random() * 5;
+    if (free && spawn(game, free, target)) {
+      Z.spawnT = Z.horde ? 1.5 + Math.random() : 4 + Math.random() * 5;
+      if (Z.horde) { free.state = 'rise'; free.hordeGoal = true; }
+    }
   }
 
   updateShards(dt);
@@ -246,6 +264,7 @@ export function update(game, dt) {
         z.hips.getWorldPosition(z.legTarget.center); z.legTarget.center.y -= 0.4 * z.scale;
         continue;
       }
+      if (z.hordeGoal && z.state === 'wander') z.state = 'chase';
       if (z.state === 'wander' && (dist < 32 || heard)) { z.state = 'chase'; game.events.emit('zombie', { state: 'groan', type: z.type, pos: z.pos.clone() }); }
       if (z.state === 'chase' && dist > 70 && !heard) z.state = 'wander';
       let goal = null, speed = 0;
@@ -255,6 +274,7 @@ export function update(game, dt) {
         speed = z.speedWalk * 0.6;
       } else if (z.state === 'chase' || z.state === 'attack') {
         goal = heard && dist > 32 ? Z.noise.pos : target;
+        if (z.hordeGoal && dist > 32 && w.camp) goal = w.camp.position;   // the horde marches on the camp
         speed = dist < (onFoot ? 0.9 : 2.3) ? 0 : z.speedRun;   // close enough to swing
       }
       // attack: lunge and bite (on foot) or pound on the truck
