@@ -385,7 +385,7 @@ function animateViewmodel(p, game, dt) {
   vm.position.set(
     THREE.MathUtils.lerp(0.22, 0, a) + bobX + swayV.x,
     THREE.MathUtils.lerp(-0.24, -(vm.userData.sightHeight ?? 0.105), a) + bobY + swayV.y - rl * 0.12 + (p.running ? -0.04 : 0),
-    THREE.MathUtils.lerp(-0.42, -0.3, a) + p.kick * 0.09);
+    THREE.MathUtils.lerp(-0.42, -(0.26 + (vm.userData.sightZ ?? 0.04)), a) + p.kick * 0.09);   // rear sight ~26 cm ahead of the eye
   vm.rotation.set(p.kick * 0.22 + rl * 0.5 + swayV.y * 2, swayV.x * 2 + (p.running ? 0.5 : 0), rl * 0.9 + (p.running ? 0.35 : 0));
   // the left mitten leaves the foregrip during the reload
   vm.userData.handL.position.set(-0.06 - rl * 0.1, -0.06 - rl * 0.16, -0.35 + rl * 0.2);

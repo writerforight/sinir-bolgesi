@@ -62,6 +62,7 @@ function applyModels(game) {
   vm.userData.mag = fp.userData.mag || fp.userData.pump || new THREE.Object3D();
   vm.userData.handL = fp.userData.handL || new THREE.Object3D();
   vm.userData.sightHeight = fp.userData.sightHeight;
+  vm.userData.sightZ = fp.userData.sightZ;
   // third person: swap the rifle group's content
   const rig = p.model.userData.rifle;
   if (!rig.userData.defaultKids) rig.userData.defaultKids = [...rig.children];
