@@ -21,6 +21,8 @@ export function init(game) {
     walkPhase: 0, stepAcc: 0,
     cooldown: 0,
     health: 100, hurtFlash: 0, downed: 0,
+    fps: false,                    // V: first-person view with the rifle in hand
+    breath: 0, lean: 0, kick: 0, flinch: 0, reloadT: 0, lookDX: 0, lookDY: 0,
     // damage from wolves, falls etc. At 0 the player blacks out and wakes up at the truck.
     damage(amount, from) {
       if (!p.onFoot || p.downed > 0) return;
@@ -79,11 +81,20 @@ export function init(game) {
   scene.add(tracer);
   p.tracer = tracer;
 
+  // first-person viewmodel: rifle + mittens, parented to the camera
+  scene.add(game.camera);
+  const vm = buildViewmodel();
+  vm.visible = false;
+  game.camera.add(vm);
+  p.vm = vm;
+  game.events.on('playerHurt', () => { p.flinch = 1; });
+
   const canvas = game.renderer.domElement;
   addEventListener('keydown', e => {
     if (!game.started) return;
     if (e.code === 'KeyF') toggleVehicle(game);
-    if (e.code === 'KeyR' && p.onFoot) reload(p);
+    if (e.code === 'KeyR' && p.onFoot) reload(p, game);
+    if (e.code === 'KeyV' && p.onFoot) { p.fps = !p.fps; game.survival?.toast?.(p.fps ? 'Birinci şahıs (V)' : 'Üçüncü şahıs (V)'); }
   });
   canvas.addEventListener('mousedown', e => {
     if (!p.onFoot) return;
@@ -97,6 +108,7 @@ export function init(game) {
     if (!p.onFoot || document.pointerLockElement !== canvas) return;
     const sens = (p.scoped ? 0.0005 : p.aiming ? 0.0012 : 0.0025) * (game.settings?.sens || 1);
     p.yaw -= e.movementX * sens;
+    p.lookDX += e.movementX; p.lookDY += e.movementY;   // feeds the weapon sway
     p.pitch = THREE.MathUtils.clamp(p.pitch + e.movementY * sens, -0.9, 1.1);
   });
 }
@@ -124,16 +136,20 @@ function toggleVehicle(game) {
   }
 }
 
-function reload(p) {
+const RELOAD_TIME = 1.8;
+function reload(p, game) {
   if (p.reloading > 0 || p.ammo === MAG || p.reserve <= 0) return;
-  p.reloading = 1.6;
+  p.reloading = RELOAD_TIME;
+  p.reloadStage = 0;
+  game?.events.emit('reload', { stage: 'out' });
 }
 
 function fire(game) {
   const p = game.player;
   if (p.cooldown > 0 || p.reloading > 0) return;
-  if (p.ammo <= 0) { reload(p); return; }
-  p.ammo--; p.cooldown = 0.9; p.recoil = 1;
+  if (p.ammo <= 0) { reload(p, game); return; }
+  p.ammo--; p.cooldown = 0.9; p.recoil = 1; p.kick = 1;
+  setTimeout(() => game.events.emit('reload', { stage: 'bolt' }), 450);   // bolt cycle after the shot
   const cam = game.camera;
   const origin = cam.position.clone();
   const dir = new THREE.Vector3();
@@ -164,7 +180,8 @@ function fire(game) {
 }
 
 function muzzle(p) {
-  return p.model.userData.muzzle.getWorldPosition(new THREE.Vector3());
+  const src = p.fps && p.vm?.visible ? p.vm.userData.muzzle : p.model.userData.muzzle;
+  return src.getWorldPosition(new THREE.Vector3());
 }
 
 function raySphere(o, d, c, r) {
@@ -204,6 +221,8 @@ export function update(game, dt) {
   if (p.tracer.material.opacity > 0) p.tracer.material.opacity = Math.max(0, p.tracer.material.opacity - dt * 6);
   if (p.reloading > 0) {
     p.reloading -= dt;
+    if (p.reloadStage === 0 && p.reloading < RELOAD_TIME * 0.45) { p.reloadStage = 1; game.events.emit('reload', { stage: 'in' }); }
+    if (p.reloadStage === 1 && p.reloading < RELOAD_TIME * 0.15) { p.reloadStage = 2; game.events.emit('reload', { stage: 'bolt' }); }
     if (p.reloading <= 0) { const n = Math.min(MAG - p.ammo, p.reserve); p.ammo += n; p.reserve -= n; p.reloading = 0; }
   }
 
@@ -234,7 +253,8 @@ export function update(game, dt) {
   // scope: after holding aim briefly, switch to first person
   p.aimTime = p.aiming && p.onFoot ? (p.aimTime || 0) + dt : 0;
   p.scoped = p.aimTime > 0.3 && p.reloading <= 0;
-  p.model.visible = p.onFoot && !p.scoped && p.downed <= 0 ? true : p.onFoot && p.downed > 0;
+  p.model.visible = p.onFoot && (p.downed > 0 || (!p.scoped && !p.fps));
+  p.vm.visible = p.onFoot && p.fps && !p.scoped && p.downed <= 0;
   p.ui.scope.style.display = p.scoped ? 'block' : 'none';
   p.ui.cross.style.visibility = p.scoped ? 'hidden' : 'visible';
 
@@ -247,6 +267,10 @@ export function update(game, dt) {
     p.torchTarget.position.copy(cam.position).addScaledVector(_v, 20);
   }
 
+  if (p.downed > 0) {                         // collapse into the snow
+    p.model.rotation.x += (-1.45 - p.model.rotation.x) * Math.min(1, dt * 4);
+    p.model.position.y = w.heightAt(p.position.x, p.position.z) + 0.25;
+  } else if (p.model.rotation.x !== 0) p.model.rotation.x = 0;
   if (!p.onFoot || p.downed > 0) return;
 
   // movement relative to camera yaw
@@ -274,37 +298,120 @@ export function update(game, dt) {
     const dx = p.position.x - vb.x, dz = p.position.z - vb.z, d = Math.hypot(dx, dz);
     if (d < 2.2 && d > 1e-4) { p.position.x += dx / d * (2.2 - d); p.position.z += dz / d * (2.2 - d); }
   }
+  p.moveDir = _d.clone();
   const half = w.size / 2 - 6;
   p.position.x = THREE.MathUtils.clamp(p.position.x, -half, half);
   p.position.z = THREE.MathUtils.clamp(p.position.z, -half, half);
   p.position.y += (w.heightAt(p.position.x, p.position.z) - p.position.y) * Math.min(1, dt * 15);
 
-  // animation: face the look direction when aiming, else the move direction
-  const m = p.model;
-  const targetYaw = p.aiming || !p.moving ? p.yaw : Math.atan2(-_d.x, -_d.z);
+  animateBody(p, dt);
+  animateViewmodel(p, game, dt);
+  if (p.moving) {
+    p.stepAcc += dt * (p.running ? 11 : 7.5) / Math.PI;
+    if (p.stepAcc >= 1) { p.stepAcc -= 1; game.events.emit('step', { running: p.running, pos: p.position.clone() }); }
+  }
+}
+
+// --- third-person body animation: breathing, gait, lean, recoil, reload, flinch ---
+function animateBody(p, dt) {
+  const m = p.model, u = m.userData, d = p.moveDir || _d;
+  const targetYaw = p.aiming || p.fps || !p.moving ? p.yaw : Math.atan2(-d.x, -d.z);
   let dy = targetYaw - m.rotation.y;
   dy = Math.atan2(Math.sin(dy), Math.cos(dy));
   m.rotation.y += dy * Math.min(1, dt * 10);
   const rate = p.running ? 11 : 7.5;
   if (p.moving) p.walkPhase += dt * rate; else p.walkPhase *= 1 - Math.min(1, dt * 8);
-  const sw = Math.sin(p.walkPhase) * (p.moving ? (p.running ? 0.9 : 0.55) : 0);
-  const u = m.userData;
+  const amp = p.moving ? (p.running ? 0.9 : 0.55) : 0;
+  const sw = Math.sin(p.walkPhase) * amp;
+  p.breath += dt * (p.running ? 4.5 : 1.6);
+  p.kick = Math.max(0, p.kick - dt * 5);
+  p.flinch = Math.max(0, p.flinch - dt * 3);
+  // lean into turns and forward when running
+  p.lean += ((p.running ? 0.22 : p.moving ? 0.08 : 0) - p.lean) * Math.min(1, dt * 6);
+  const turnLean = THREE.MathUtils.clamp(-dy * 0.6, -0.25, 0.25);
+
+  // legs with a knee-like lift: the back-swinging leg stays straight, the forward one lifts
   u.legL.rotation.x = sw; u.legR.rotation.x = -sw;
-  // The rifle belongs to the chest rig; articulated forearms meet the stock and foregrip.
-  // Keep a low-ready pose while walking and bring it tight to the shoulder when aiming.
-  u.armL.rotation.x = (p.aiming ? 1.32 : 1.12) - sw * 0.12;
-  u.armR.rotation.x = (p.aiming ? 1.34 : 1.08) + sw * 0.12;
-  u.armL.rotation.z = -0.22;
+  u.legL.position.y = 0.82 + Math.max(0, Math.sin(p.walkPhase)) * amp * 0.08;
+  u.legR.position.y = 0.82 + Math.max(0, -Math.sin(p.walkPhase)) * amp * 0.08;
+
+  // torso: bob, breathing, lean, recoil kick, flinch
+  const bob = Math.abs(Math.sin(p.walkPhase)) * (p.moving ? (p.running ? 0.09 : 0.05) : 0);
+  u.torso.position.y = 1.15 + bob + Math.sin(p.breath) * 0.012;
+  u.torso.scale.set(1 + Math.sin(p.breath) * 0.012, 1, 1 + Math.sin(p.breath) * 0.02);
+  u.torso.rotation.x = -p.lean + p.kick * 0.18 + p.flinch * 0.25 * Math.sin(p.flinch * 20);
+  u.torso.rotation.z = turnLean * (p.moving ? 1 : 0.3) + Math.sin(p.walkPhase) * amp * 0.05;
+  u.torso.rotation.y = -Math.sin(p.walkPhase) * amp * 0.12;
+
+  // arms + rifle: low ready / shouldered aim / reload (left hand drops to the belt pouch)
+  const rl = p.reloading > 0 ? Math.sin((1 - p.reloading / RELOAD_TIME) * Math.PI) : 0;
+  u.armL.rotation.x = (p.aiming ? 1.32 : 1.12) - sw * 0.12 - rl * 1.0;
+  u.armR.rotation.x = (p.aiming ? 1.34 : 1.08) + sw * 0.12 - p.kick * 0.25;
+  u.armL.rotation.z = -0.22 - rl * 0.25;
   u.armR.rotation.z = 0.22;
-  u.armL.userData.elbow.rotation.x = p.aiming ? -0.48 : -0.32;
+  u.armL.userData.elbow.rotation.x = (p.aiming ? -0.48 : -0.32) - rl * 0.6;
   u.armR.userData.elbow.rotation.x = p.aiming ? -0.52 : -0.38;
-  u.rifle.rotation.x = p.aiming ? p.pitch : 0.08;
-  u.rifle.position.set(0, 0.14, -0.24);
-  u.torso.position.y = 1.15 + Math.abs(Math.sin(p.walkPhase)) * (p.moving ? 0.05 : 0);
-  if (p.moving) {
-    p.stepAcc += dt * rate / Math.PI;
-    if (p.stepAcc >= 1) { p.stepAcc -= 1; game.events.emit('step', { running: p.running, pos: p.position.clone() }); }
-  }
+  u.rifle.rotation.x = (p.aiming ? p.pitch : 0.08) - p.kick * 0.2 + rl * 0.35;
+  u.rifle.rotation.z = rl * 0.5;
+  u.rifle.position.set(0, 0.14 - rl * 0.06, -0.24 + p.kick * 0.06);
+}
+
+// --- first-person viewmodel: bob, sway, recoil, aim, reload ---
+const swayV = new THREE.Vector2();
+function animateViewmodel(p, game, dt) {
+  const vm = p.vm;
+  // decay mouse input into a lagging sway
+  swayV.x += (THREE.MathUtils.clamp(-p.lookDX * 0.0009, -0.06, 0.06) - swayV.x) * Math.min(1, dt * 8);
+  swayV.y += (THREE.MathUtils.clamp(p.lookDY * 0.0009, -0.06, 0.06) - swayV.y) * Math.min(1, dt * 8);
+  p.lookDX = 0; p.lookDY = 0;
+  if (!vm.visible) return;
+  const ads = p.aiming ? 1 : 0;
+  vm.userData.ads = (vm.userData.ads || 0) + (ads - (vm.userData.ads || 0)) * Math.min(1, dt * 10);
+  const a = vm.userData.ads;
+  const amp = p.moving ? (p.running ? 1 : 0.5) : 0;
+  const bobX = Math.sin(p.walkPhase * 0.5) * 0.025 * amp * (1 - a * 0.8);
+  const bobY = -Math.abs(Math.cos(p.walkPhase * 0.5)) * 0.02 * amp * (1 - a * 0.8) + Math.sin(p.breath) * 0.003;
+  const rl = p.reloading > 0 ? Math.sin((1 - p.reloading / RELOAD_TIME) * Math.PI) : 0;
+  // hip position (right, low) → aim position (centred under the eye)
+  vm.position.set(
+    THREE.MathUtils.lerp(0.22, 0, a) + bobX + swayV.x,
+    THREE.MathUtils.lerp(-0.24, -0.105, a) + bobY + swayV.y - rl * 0.12 + (p.running ? -0.04 : 0),
+    THREE.MathUtils.lerp(-0.42, -0.3, a) + p.kick * 0.09);
+  vm.rotation.set(p.kick * 0.22 + rl * 0.5 + swayV.y * 2, swayV.x * 2 + (p.running ? 0.5 : 0), rl * 0.9 + (p.running ? 0.35 : 0));
+  // the left mitten leaves the foregrip during the reload
+  vm.userData.handL.position.set(-0.06 - rl * 0.1, -0.06 - rl * 0.16, -0.35 + rl * 0.2);
+  vm.userData.mag.position.y = -0.07 - rl * 0.12;
+  vm.userData.mag.visible = !(p.reloading > RELOAD_TIME * 0.45 && p.reloading < RELOAD_TIME * 0.8);
+  // fov: a little wider when running, narrower when aiming (the scope takes over after a moment)
+  const cam = game.camera, fov = a > 0.5 ? 48 : p.running ? 78 : 72;
+  if (!p.scoped && Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 10); cam.updateProjectionMatrix(); }
+}
+
+function buildViewmodel() {
+  const g = new THREE.Group();
+  const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.8, ...o });
+  const wood = M('#6b4528'), steel = M('#33363b', { metalness: 0.6, roughness: 0.35 }), mitt = M('#323a43'), sleeve = M('#d96a2b');
+  const add = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; g.add(m); return m; };
+  add(new THREE.BoxGeometry(0.06, 0.1, 0.42), wood, 0, -0.04, 0.12);                                  // stock
+  add(new THREE.BoxGeometry(0.055, 0.07, 0.34), wood, 0, -0.03, -0.25);                               // fore-end
+  add(new THREE.CylinderGeometry(0.014, 0.016, 0.62, 8), steel, 0, 0.0, -0.45, Math.PI / 2);         // barrel
+  add(new THREE.BoxGeometry(0.06, 0.06, 0.2), steel, 0, 0.01, -0.04);                                 // receiver
+  add(new THREE.CylinderGeometry(0.026, 0.026, 0.26, 10), steel, 0, 0.075, -0.06, Math.PI / 2);      // scope tube
+  add(new THREE.CylinderGeometry(0.034, 0.03, 0.05, 10), steel, 0, 0.075, -0.2, Math.PI / 2);        // objective bell
+  add(new THREE.CylinderGeometry(0.031, 0.028, 0.04, 10), steel, 0, 0.075, 0.08, Math.PI / 2);       // eyepiece
+  const bolt = add(new THREE.CylinderGeometry(0.008, 0.008, 0.07, 6), steel, 0.045, 0.02, 0.02); bolt.rotation.z = Math.PI / 2;
+  add(new THREE.SphereGeometry(0.014, 6, 4), steel, 0.08, 0.02, 0.02);                                // bolt knob
+  const mag = add(new THREE.BoxGeometry(0.04, 0.07, 0.08), steel, 0, -0.07, -0.02);
+  // right mitten on the grip, sleeve going back to the shoulder
+  const handR = add(new THREE.IcosahedronGeometry(0.045, 0), mitt, 0.03, -0.07, 0.07);
+  const armR = add(new THREE.CylinderGeometry(0.035, 0.045, 0.35, 7), sleeve, 0.09, -0.15, 0.24, Math.PI / 2 - 0.55); armR.rotation.z = 0.35;
+  // left mitten under the fore-end
+  const handL = add(new THREE.IcosahedronGeometry(0.045, 0), mitt, -0.06, -0.06, -0.35);
+  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.45, 7), sleeve); armL.position.set(-0.1, -0.12, 0.2); armL.rotation.set(Math.PI / 2 - 0.55, 0, -0.55); handL.add(armL);
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, -0.78); g.add(muzzle);
+  g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.renderOrder = 10; } });
+  g.userData = { muzzle, mag, handL, handR, armR };
+  return g;
 }
 
 // --- model: chunky low-poly hunter in a red-orange parka ---

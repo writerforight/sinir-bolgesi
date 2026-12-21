@@ -41,6 +41,17 @@ function onFoot(game, dt) {
     if (Math.abs(cam.fov - 16) > 0.05) { cam.fov += (16 - cam.fov) * Math.min(1, dt * 14); cam.updateProjectionMatrix(); }
     return;
   }
+  if (p.fps) {
+    // first person: eye height with a soft head bob; the viewmodel handles its own fov
+    const amp = p.moving ? (p.running ? 1 : 0.5) : 0;
+    pos.copy(p.position);
+    pos.y += 1.68 + Math.abs(Math.sin(p.walkPhase * 0.5)) * 0.04 * amp - (p.aiming ? 0.02 : 0);
+    pos.x += Math.cos(p.yaw) * Math.sin(p.walkPhase * 0.5) * 0.02 * amp;
+    pos.z -= Math.sin(p.yaw) * Math.sin(p.walkPhase * 0.5) * 0.02 * amp;
+    cam.position.copy(pos);
+    cam.lookAt(look.copy(pos).add(fwd));
+    return;
+  }
   const back = p.aiming ? 1.7 : 3.6, sh = p.aiming ? 0.5 : 0.7;
   piv.copy(p.position).add(tmp.set(0, 1.65, 0)).addScaledVector(right, sh);
   tmp.copy(piv).addScaledVector(fwd, -back);

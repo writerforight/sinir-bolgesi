@@ -12,7 +12,7 @@ export function init(game) {
     <label>Grafik <select id="q"><option value="high">Yüksek (gölgeler)</option><option value="low">Düşük (hızlı)</option></select></label>
     <label>Fare hassasiyeti <input id="sens" type="range" min="0.3" max="2.5" step="0.1"></label>
     <div class="row"><button id="resume">Devam (P)</button><button id="newgame" class="secondary">Yeni oyun</button></div>
-    <p class="keys">W/S/A/D sür · Boşluk el freni · F in/bin · Sağ tık nişan/dürbün · Sol tık ateş · R düzelt/şarjör · E al/pişir/doldur · Tab harita · M müzik</p>
+    <p class="keys">W/S/A/D sür · Boşluk el freni · F in/bin · Sağ tık nişan/dürbün · Sol tık ateş · V birinci/üçüncü şahıs · R düzelt/şarjör · E al/pişir/doldur · Tab harita · M müzik</p>
   </div>`;
   document.body.appendChild(el);
   const q = el.querySelector('#q'), sens = el.querySelector('#sens');
