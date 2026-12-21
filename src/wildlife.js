@@ -59,6 +59,7 @@ export function init(game) {
     const daylight = g.weather?.daylight ?? 0.6;
 
     for (const a of animals) {
+      const previousPosition = a.position.clone();
       const d = Math.hypot(p.x - a.position.x, p.z - a.position.z);
       if (a.kind === 'deer' && a.state !== 'dead') {
         if (d < (onFoot ? (player.running ? 28 : 19) : 28) && noisy && (a.state === 'idle' || a.state === 'alert')) {
@@ -90,6 +91,7 @@ export function init(game) {
           let bit = false;
           if (onFoot && d < 2.7 && a.attackCooldown <= 0) {
             a.attackCooldown = 2.6; bit = true;
+            a.lungeT = 0.18;
             player.damage?.(15, 'wolf');
             g.events.emit('wildlife', { kind: 'wolf', state: 'bite', distance: d });
             g.survival?.toast?.('Kurt ısırdı — kampa kaç!');
@@ -112,17 +114,45 @@ export function init(game) {
           a.trackAcc = 0;
         }
         const fleeing = a.state === 'flee' || a.state === 'wounded' || a.state === 'retreat';
-        const gait = fleeing ? (a.kind === 'deer' ? 12 : 10) : 1.8;
-        const stride = fleeing ? (a.kind === 'deer' ? 0.72 : 0.5) : 0.035;
+        const baseY = a.kind === 'deer' ? 1.05 : 0.72;
+        const speedNow = a.position.distanceTo(previousPosition) / Math.max(dt, 0.0001);
+        const strideLength = a.kind === 'deer' ? 1.1 : 0.9;
+        a.stepPhase = (a.stepPhase || 0) + speedNow / strideLength * dt * Math.PI * 2;
+        const running = speedNow > 4;
         for (let i = 0; i < a.legs.length; i++) {
-          // Local forward is +X. Swing each leg in the animal's sagittal plane, not sideways.
-          const phase = a.legs[i].userData.phase;
-          a.legs[i].rotation.z = stride * Math.sin(g.time * gait + phase);
+          const leg = a.legs[i];
+          const front = leg.position.x > 0;
+          const left = leg.position.z < 0;
+          // Walking pairs diagonal legs; galloping pairs the front and rear legs.
+          const phase = running ? (front ? 0 : Math.PI) : ((front === left) ? 0 : Math.PI);
+          const targetSwing = speedNow > 0.08 ? (running ? 0.72 : 0.42) * Math.sin(a.stepPhase + phase) : 0;
+          leg.rotation.z += (targetSwing - leg.rotation.z) * Math.min(1, dt * 5);
         }
-        a.body.position.y = (a.kind === 'deer' ? 1.05 : 0.72) + (fleeing ? Math.max(0, Math.sin(g.time * gait * 2)) * (a.kind === 'deer' ? 0.18 : 0.08) : Math.sin(g.time * 1.5 + a.position.x) * 0.012);
+        if (a.lungeT > 0) a.lungeT = Math.max(0, a.lungeT - dt);
+        const bounce = running ? Math.abs(Math.sin(a.stepPhase * 2)) * 0.13 : (fleeing ? Math.abs(Math.sin(a.stepPhase * 2)) * 0.04 : 0);
+        a.body.position.y = baseY + bounce + Math.sin(g.time * 1.5 + a.position.x) * 0.012;
+        a.body.rotation.z = (running ? Math.sin(a.stepPhase) * 0.07 : 0) + (a.lungeT > 0 ? -0.18 * a.lungeT / 0.18 : 0);
         if (a.headGroup) {
-          a.headGroup.rotation.z = fleeing ? Math.sin(g.time * gait) * 0.06 : (a.state === 'alert' ? -0.08 : Math.sin(g.time * 1.1 + a.position.z) * 0.025);
+          if (a.kind === 'deer' && a.state === 'idle') {
+            a.grazeTimer -= dt;
+            if (a.grazeTimer <= 0) { a.grazing = !a.grazing; a.grazeTimer = a.grazing ? 2 + rand() * 3 : 1.5 + rand() * 3.5; }
+            a.headGroup.rotation.z += ((a.grazing ? 0.55 : Math.sin(g.time * 0.8 + a.position.z) * 0.06) - a.headGroup.rotation.z) * Math.min(1, dt * 2);
+            a.headGroup.rotation.y = Math.sin(g.time * 0.65 + a.position.x) * (a.grazing ? 0.015 : 0.12);
+          } else {
+            const low = a.kind === 'wolf' && a.state === 'stalk';
+            a.headGroup.rotation.z = fleeing ? Math.sin(a.stepPhase) * 0.06 : (a.state === 'alert' ? -0.08 : low ? 0.3 : Math.sin(g.time * 1.1 + a.position.z) * 0.025);
+            a.headGroup.rotation.y = 0;
+            a.body.position.y -= low ? 0.12 : 0;
+            a.body.rotation.z -= low ? 0.08 : 0;
+          }
         }
+      }
+      if (a.state === 'dead' && a.deathT !== null) {
+        a.deathT = Math.min(0.6, a.deathT + dt);
+        const t = a.deathT / 0.6, eased = 1 - Math.pow(1 - t, 3);
+        a.group.rotation.z = eased * Math.PI / 2;
+        for (const leg of a.legs) leg.rotation.z += ((leg.userData.phase % (Math.PI * 2) < Math.PI ? 0.2 : -0.2) - leg.rotation.z) * Math.min(1, dt * 5);
+        if (a.deathT >= 0.6) a.deathT = null;
       }
       a.target.center.set(a.position.x, a.position.y + (a.kind === 'deer' ? 1.15 : 0.78), a.position.z);
     }
@@ -205,7 +235,7 @@ function makeAnimal(game, kind, x, z, leader, materials) {
   for (const child of group.children) { child.castShadow = true; child.receiveShadow = true; }
   const position = new THREE.Vector3(x, world.heightAt(x, z), z);
   group.position.copy(position); scene.add(group);
-  const a = { kind, leader, group, body, headGroup, position, state: 'idle', health: deer ? 2 : 3, fleeTimer: 0, attackCooldown: 1.5 + rand() * 2, harvested: false, dir: new THREE.Vector3(1, 0, 0), legs, target: null };
+  const a = { kind, leader, group, body, headGroup, position, state: 'idle', health: deer ? 2 : 3, fleeTimer: 0, grazeTimer: 1 + rand() * 3, grazing: false, lungeT: 0, deathT: null, stepPhase: 0, attackCooldown: 1.5 + rand() * 2, harvested: false, dir: new THREE.Vector3(1, 0, 0), legs, target: null };
   const center = new THREE.Vector3(x, position.y + (deer ? 1.15 : 0.78), z);
   a.target = {
     center, radius: deer ? 0.88 : 0.68, kind, animal: a, alive: true,
@@ -213,7 +243,7 @@ function makeAnimal(game, kind, x, z, leader, materials) {
       if (a.state === 'dead') return;
       a.health -= damage;
       if (a.health <= 0) {
-        a.state = 'dead'; a.target.alive = false; a.group.rotation.z = Math.PI / 2; a.group.position.y = world.heightAt(a.position.x, a.position.z) + 0.25;
+        a.state = 'dead'; a.deathT = 0; a.target.alive = false; a.group.position.y = world.heightAt(a.position.x, a.position.z) + 0.25;
         game.events.emit('wildlife', { kind, state: 'dead', pos: point.clone() });
       } else {
         a.state = 'wounded'; a.fleeTimer = 7;
