@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildTreeGeometries } from './treeModels.js';
 
 // ---------- noise ----------
 function hash(x, z) {
@@ -20,8 +21,9 @@ function fbm(x, z, oct = 5) {
 }
 function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
 
-export const SIZE = 640;      // world is SIZE x SIZE metres, centred on the origin
-const SEG = 176;
+export const SIZE = 1280;     // world is SIZE x SIZE metres, centred on the origin (streamed in chunks)
+const SEG = 352;              // 3.64 m grid
+const CHUNKS = 8, CSEG = SEG / CHUNKS, CSIZE = SIZE / CHUNKS, LOAD_R = 2;
 
 // Analytic height so physics and mesh agree.
 // Frozen lake: a flat sheet of ice in a shallow bowl.
@@ -102,40 +104,61 @@ export function init(game) {
   }
   const onRoad = (x, z) => roadNear(x, z).d < 2.6;
 
-  // ---------- terrain: smooth, soft snow; rock stays faceted on the steep faces ----------
-  const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
-  geo.rotateX(-Math.PI / 2);
-  const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), z = p.getZ(i);
+  // ---------- terrain: one height grid for the whole map, meshes built per chunk near the camera ----------
+  const N1 = SEG + 1, H = new Float32Array(N1 * N1);
+  for (let iz = 0; iz < N1; iz++) for (let ix = 0; ix < N1; ix++) {
+    const x = -SIZE / 2 + ix * (SIZE / SEG), z = -SIZE / 2 + iz * (SIZE / SEG);
     let h = heightRaw(x, z);
     const r = roadNear(x, z);
-    if (r.i >= 0 && r.d < 9) {                                   // cut the road bed into the slope
-      const k = 1 - THREE.MathUtils.smoothstep(r.d, 3.5, 9);
-      h = h + (roadPts[r.i].y - 0.15 - h) * k;
-    }
-    p.setY(i, h);
+    if (r.i >= 0 && r.d < 9) h = h + (roadPts[r.i].y - 0.15 - h) * (1 - THREE.MathUtils.smoothstep(r.d, 3.5, 9));   // road bed
+    H[iz * N1 + ix] = h;
   }
-  geo.computeVertexNormals();
-  const pn = geo.attributes.normal;
-  const cols = new Float32Array(p.count * 3);
-  const snow = new THREE.Color('#f4f7fc'), snowBlue = new THREE.Color('#dbe6f3'), snowWarm = new THREE.Color('#fbf8f2'), rock = new THREE.Color('#6f7479'), rockDark = new THREE.Color('#55595e');
-  const c = new THREE.Color();
-  for (let i = 0; i < p.count; i++) {
-    const ny = pn.getY(i), x = p.getX(i), z = p.getZ(i);
-    const n = vnoise(x * 0.11, z * 0.11), n2 = vnoise(x * 0.5 + 9, z * 0.5);
-    if (ny < 0.74) c.copy(rock).lerp(rockDark, n);
-    else {
-      // wind-shaped snow: drifts are bluer in the hollows, crests catch a warm tint
-      c.copy(snow).lerp(snowBlue, THREE.MathUtils.clamp(n * 0.55 + (1 - ny) * 2.2, 0, 1)).lerp(snowWarm, Math.max(0, n2 - 0.6));
-      if (ny < 0.84) c.lerp(rock, (0.84 - ny) * 3);                // rock showing through on steeper banks
+  const STEPG = SIZE / SEG;
+  const NRM = new Float32Array(N1 * N1 * 3), COL = new Float32Array(N1 * N1 * 3);
+  {
+    const snow = new THREE.Color('#f4f7fc'), snowBlue = new THREE.Color('#dbe6f3'), snowWarm = new THREE.Color('#fbf8f2'), rock = new THREE.Color('#6f7479'), rockDark = new THREE.Color('#55595e');
+    const c = new THREE.Color(), nv = new THREE.Vector3();
+    const Hg = (ix, iz) => H[Math.min(SEG, Math.max(0, iz)) * N1 + Math.min(SEG, Math.max(0, ix))];
+    for (let iz = 0; iz < N1; iz++) for (let ix = 0; ix < N1; ix++) {
+      nv.set(Hg(ix - 1, iz) - Hg(ix + 1, iz), 2 * STEPG, Hg(ix, iz - 1) - Hg(ix, iz + 1)).normalize();
+      const i = iz * N1 + ix; NRM[i * 3] = nv.x; NRM[i * 3 + 1] = nv.y; NRM[i * 3 + 2] = nv.z;
+      const x = -SIZE / 2 + ix * STEPG, z = -SIZE / 2 + iz * STEPG, ny = nv.y;
+      const n = vnoise(x * 0.11, z * 0.11), n2 = vnoise(x * 0.5 + 9, z * 0.5);
+      if (ny < 0.74) c.copy(rock).lerp(rockDark, n);
+      else {
+        c.copy(snow).lerp(snowBlue, THREE.MathUtils.clamp(n * 0.55 + (1 - ny) * 2.2, 0, 1)).lerp(snowWarm, Math.max(0, n2 - 0.6));
+        if (ny < 0.84) c.lerp(rock, (0.84 - ny) * 3);
+      }
+      COL[i * 3] = c.r; COL[i * 3 + 1] = c.g; COL[i * 3 + 2] = c.b;
     }
-    cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
   }
-  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-  const terrain = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 }));
+  const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
+  // build a grid patch [ix0..ix0+n] x [iz0..iz0+n] with stride
+  function patch(ix0, iz0, n, stride, drop = 0) {
+    const cnt = (n + 1) * (n + 1), pos = new Float32Array(cnt * 3), nor = new Float32Array(cnt * 3), col = new Float32Array(cnt * 3), idx = [];
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+      const gx = ix0 + i * stride, gz = iz0 + j * stride, g = gz * N1 + gx, o = (j * (n + 1) + i) * 3;
+      pos[o] = -SIZE / 2 + gx * STEPG; pos[o + 1] = H[g] - drop; pos[o + 2] = -SIZE / 2 + gz * STEPG;
+      nor[o] = NRM[g * 3]; nor[o + 1] = NRM[g * 3 + 1]; nor[o + 2] = NRM[g * 3 + 2];
+      col[o] = COL[g * 3]; col[o + 1] = COL[g * 3 + 1]; col[o + 2] = COL[g * 3 + 2];
+    }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const a = j * (n + 1) + i, b = a + (n + 1), d = a + 1, c2 = b + 1;
+      idx.push(a, b, d, b, c2, d);                       // same diagonal as heightAt()
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setIndex(idx);
+    g.computeBoundingSphere();
+    return g;
+  }
+  // far landscape: one coarse mesh slightly lowered, so near chunks always draw on top of it
+  const terrain = new THREE.Mesh(patch(0, 0, SEG / 4, 4, 1.2), terrainMat);
   terrain.receiveShadow = true;
   scene.add(terrain);
+  const chunks = new Map();                               // "cx,cz" → { mesh, veg: [] }
 
   // ice sheet with a few crack lines
   const ice = new THREE.Mesh(new THREE.CircleGeometry(LAKE.r * 1.02, 40), new THREE.MeshStandardMaterial({ color: '#b9d9ec', roughness: 0.12, metalness: 0.15, transparent: true, opacity: 0.93 }));
@@ -160,9 +183,9 @@ export function init(game) {
   scene.add(new THREE.LineSegments(crackGeo, new THREE.LineBasicMaterial({ color: '#eaf6ff', transparent: true, opacity: 0.7 })));
   const onIce = (x, z) => Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r;
 
-  // Mesh-exact height (barycentric on the PlaneGeometry triangles) so wheels sit on the visible surface.
+  // Grid-exact height (same triangles as the chunk meshes) so wheels sit on the visible surface.
   const step = SIZE / SEG;
-  function vert(ix, iz) { return p.getY(iz * (SEG + 1) + ix); }
+  function vert(ix, iz) { return H[iz * N1 + ix]; }
   function heightAt(x, z) {
     const fx = THREE.MathUtils.clamp((x + SIZE / 2) / step, 0, SEG - 1e-4);
     const fz = THREE.MathUtils.clamp((z + SIZE / 2) / step, 0, SEG - 1e-4);
@@ -222,81 +245,72 @@ export function init(game) {
     scene.add(poles);
   }
 
-  // ---------- trees (instanced) ----------
-  const trunkGeo = new THREE.CylinderGeometry(0.18, 0.28, 1.6, 6); trunkGeo.translate(0, 0.8, 0);
-  const foliage = mergeCones([
-    { r: 1.9, h: 2.6, y: 1.2 }, { r: 1.45, h: 2.2, y: 2.6 }, { r: 0.95, h: 1.8, y: 3.9 }, { r: 0.5, h: 1.2, y: 5.0 },
-  ]);
+  // ---------- vegetation: six tree types, placed once for the whole map, drawn per chunk ----------
+  const TREE = buildTreeGeometries();
+  const vegMats = {};
+  for (const k of Object.keys(TREE)) vegMats[k] = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 });
   const rand = rng(1337);
-  const trees = [];
-  const MAXT = 1400;
-  for (let tries = 0; trees.length < MAXT && tries < 20000; tries++) {
-    const x = (rand() - 0.5) * SIZE * 0.92, z = (rand() - 0.5) * SIZE * 0.92;
-    const r = Math.hypot(x, z);
-    if (r < 22 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r * 1.15 || roadNear(x, z).d < 7) continue;
+  const trees = [];                                       // colliders (also rocks, cabins, …)
+  const veg = [];                                         // { kind, x, y, z, s, rot, lean }
+  const AREA = (SIZE / 640) ** 2;
+  for (let tries = 0; veg.length < 2600 * AREA && tries < 30000 * AREA; tries++) {
+    const x = (rand() - 0.5) * SIZE * 0.94, z = (rand() - 0.5) * SIZE * 0.94;
+    if (Math.hypot(x, z) < 22 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r * 1.15 || roadNear(x, z).d < 7) continue;
     const forest = fbm(x * 0.012 + 40, z * 0.012 - 9, 3);
-    if (forest < 0.47 && rand() > 0.06) continue;
-    if (normalAt(x, z).y < 0.82) continue;
-    trees.push({ x, z, y: heightAt(x, z), s: 0.75 + rand() * 0.75, rot: rand() * 6.28, r: 0.6 });
+    const ny = normalAt(x, z).y;
+    if (ny < 0.8) continue;
+    let kind;
+    const r = rand(), wet = Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r * 2.2;
+    if (forest > 0.47) kind = r < 0.62 ? 'spruce' : r < 0.8 ? 'pineTall' : r < 0.9 ? 'youngFir' : r < 0.96 ? 'deadPine' : 'birch';
+    else if (rand() < 0.12) kind = wet || r < 0.3 ? 'birch' : r < 0.55 ? 'deadPine' : r < 0.8 ? 'snowBush' : 'youngFir';
+    else continue;
+    const s = kind === 'snowBush' ? 0.7 + rand() * 0.8 : 0.75 + rand() * 0.55;
+    const y = heightAt(x, z);
+    veg.push({ kind, x, y, z, s, rot: rand() * 6.28, lean: kind === 'deadPine' ? (rand() - 0.5) * 0.2 : (rand() - 0.5) * 0.04 });
+    if (kind !== 'snowBush') trees.push({ x, z, y, r: (kind === 'pineTall' ? 0.35 : kind === 'birch' ? 0.22 : 0.42) * s });
   }
-  const trunkMesh = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: '#5a3f2e', flatShading: true }), trees.length);
-  const leafMesh = new THREE.InstancedMesh(foliage, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }), trees.length);
+  // bucket vegetation by chunk
+  const vegByChunk = new Map();
+  const chunkKey = (x, z) => `${Math.floor((x + SIZE / 2) / CSIZE)},${Math.floor((z + SIZE / 2) / CSIZE)}`;
+  for (const t of veg) { const k = chunkKey(t.x, t.z); (vegByChunk.get(k) || vegByChunk.set(k, []).get(k)).push(t); }
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), v = new THREE.Vector3();
-  trees.forEach((t, i) => {
-    q.setFromAxisAngle(v.set(0, 1, 0), t.rot);
-    s.setScalar(t.s);
-    m.compose(v.set(t.x, t.y - 0.2, t.z), q, s);
-    trunkMesh.setMatrixAt(i, m); leafMesh.setMatrixAt(i, m);
-    t.r = 0.45 * t.s;
-  });
-  for (const im of [trunkMesh, leafMesh]) { im.castShadow = true; im.receiveShadow = true; scene.add(im); }
-
-  // ---------- dead trees and snowy bushes for variety ----------
-  {
-    const deadGeo = mergeSimple(buildDeadTree());
-    const dead = [];
-    for (let tries = 0; dead.length < 160 && tries < 4000; tries++) {
-      const x = (rand() - 0.5) * SIZE * 0.9, z = (rand() - 0.5) * SIZE * 0.9;
-      if (Math.hypot(x, z) < 30 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r * 1.1 || normalAt(x, z).y < 0.85 || roadNear(x, z).d < 6) continue;
-      dead.push({ x, z, y: heightAt(x, z), s: 0.8 + rand() * 0.7, rot: rand() * 6.28, lean: (rand() - 0.5) * 0.25 });
+  const e3 = new THREE.Euler();
+  function loadChunk(cx, cz) {
+    const key = `${cx},${cz}`;
+    if (chunks.has(key)) return;
+    const mesh = new THREE.Mesh(patch(cx * CSEG, cz * CSEG, CSEG, 1), terrainMat);
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    const groups = {}, meshes = [];
+    for (const t of vegByChunk.get(key) || []) (groups[t.kind] ||= []).push(t);
+    for (const [kind, list] of Object.entries(groups)) {
+      const im = new THREE.InstancedMesh(TREE[kind].geometry, vegMats[kind], list.length);
+      list.forEach((t, i) => { q.setFromEuler(e3.set(t.lean, t.rot, t.lean * 0.5)); m.compose(v.set(t.x, t.y - 0.15, t.z), q, s.setScalar(t.s)); im.setMatrixAt(i, m); });
+      im.castShadow = kind !== 'snowBush'; im.receiveShadow = true;
+      im.computeBoundingSphere();
+      scene.add(im); meshes.push(im);
     }
-    const deadMesh = new THREE.InstancedMesh(deadGeo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 }), dead.length);
-    dead.forEach((t, i) => {
-      q.setFromEuler(new THREE.Euler(t.lean, t.rot, t.lean * 0.5));
-      m.compose(v.set(t.x, t.y - 0.1, t.z), q, s.setScalar(t.s));
-      deadMesh.setMatrixAt(i, m);
-      trees.push({ x: t.x, z: t.z, y: t.y, r: 0.3 * t.s });
-    });
-    deadMesh.castShadow = deadMesh.receiveShadow = true;
-    scene.add(deadMesh);
-
-    const bushGeo = new THREE.IcosahedronGeometry(1, 0);
-    const bc = [];
-    const leaf = new THREE.Color('#3a5d49'), white = new THREE.Color('#eef3f8');
-    const nb = bushGeo.toNonIndexed(); const np = nb.attributes.position;
-    for (let i = 0; i < np.count; i += 3) {
-      const cy = (np.getY(i) + np.getY(i + 1) + np.getY(i + 2)) / 3;
-      const cc = cy > 0.15 ? white : leaf;
-      for (let k = 0; k < 3; k++) bc.push(cc.r, cc.g, cc.b);
-    }
-    nb.setAttribute('color', new THREE.Float32BufferAttribute(bc, 3));
-    nb.computeVertexNormals();
-    const bushes = [];
-    for (let tries = 0; bushes.length < 420 && tries < 6000; tries++) {
-      const x = (rand() - 0.5) * SIZE * 0.9, z = (rand() - 0.5) * SIZE * 0.9;
-      if (Math.hypot(x, z) < 14 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r || normalAt(x, z).y < 0.85 || roadNear(x, z).d < 4) continue;
-      if (fbm(x * 0.012 + 40, z * 0.012 - 9, 3) < 0.42 && rand() > 0.3) continue;   // mostly at forest edges
-      bushes.push({ x, z, y: heightAt(x, z), s: 0.35 + rand() * 0.55, rot: rand() * 6.28 });
-    }
-    const bushMesh = new THREE.InstancedMesh(nb, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 }), bushes.length);
-    bushes.forEach((b, i) => {
-      q.setFromEuler(new THREE.Euler(0, b.rot, 0));
-      m.compose(v.set(b.x, b.y + b.s * 0.35, b.z), q, s.set(b.s * 1.3, b.s * 0.8, b.s * 1.2));
-      bushMesh.setMatrixAt(i, m);
-    });
-    bushMesh.castShadow = true; bushMesh.receiveShadow = true;
-    scene.add(bushMesh);
+    chunks.set(key, { mesh, veg: meshes });
   }
+  function unloadChunk(key) {
+    const c = chunks.get(key);
+    scene.remove(c.mesh); c.mesh.geometry.dispose();
+    for (const im of c.veg) { scene.remove(im); im.dispose(); }
+    chunks.delete(key);
+  }
+  function streamChunks(pos) {
+    const ccx = Math.floor((pos.x + SIZE / 2) / CSIZE), ccz = Math.floor((pos.z + SIZE / 2) / CSIZE);
+    for (let dz = -LOAD_R; dz <= LOAD_R; dz++) for (let dx = -LOAD_R; dx <= LOAD_R; dx++) {
+      const cx = ccx + dx, cz = ccz + dz;
+      if (cx >= 0 && cz >= 0 && cx < CHUNKS && cz < CHUNKS) loadChunk(cx, cz);
+    }
+    for (const key of [...chunks.keys()]) {
+      const [cx, cz] = key.split(',').map(Number);
+      if (Math.abs(cx - ccx) > LOAD_R + 1 || Math.abs(cz - ccz) > LOAD_R + 1) unloadChunk(key);
+    }
+  }
+  streamChunks(new THREE.Vector3(0, 0, 0));
+  const rp0 = null;   // (old per-map tree meshes removed)
 
   // ---------- rocks ----------
   const rockGeo = new THREE.IcosahedronGeometry(1, 0);
@@ -304,7 +318,7 @@ export function init(game) {
   for (let i = 0; i < rp.count; i++) rp.setXYZ(i, rp.getX(i) * (0.8 + hash(i, 3) * 0.5), rp.getY(i) * (0.6 + hash(i, 5) * 0.4), rp.getZ(i) * (0.8 + hash(i, 7) * 0.5));
   rockGeo.computeVertexNormals();
   const rocks = [];
-  for (let i = 0; i < 220; i++) {
+  for (let i = 0; i < 220 * AREA; i++) {
     const x = (rand() - 0.5) * SIZE * 0.9, z = (rand() - 0.5) * SIZE * 0.9;
     if (Math.hypot(x, z) < 25 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r || roadNear(x, z).d < 5) continue;
     rocks.push({ x, z, y: heightAt(x, z), s: 0.5 + rand() * rand() * 3.2, rot: rand() * 6.28 });
@@ -350,10 +364,13 @@ export function init(game) {
     return out;
   }
 
-  game.world = { sky, road: { points: roadPts, onRoad, near: roadNear }, onRoad, size: SIZE, lake: LAKE, onIce, addCollider, heightAt, normalAt, trees, cabins, collidersNear, sun, hemi, terrain, fbm, vnoise };
+  game.world = { sky, streamChunks, chunks, road: { points: roadPts, onRoad, near: roadNear }, onRoad, size: SIZE, lake: LAKE, onIce, addCollider, heightAt, normalAt, trees, cabins, collidersNear, sun, hemi, terrain, fbm, vnoise };
 }
 
 export function update(game) {
+  const w0 = game.world;
+  const f = game.player?.onFoot ? game.player.position : game.vehicle?.body.position;
+  if (f) w0.streamChunks(f);                    // build nearby chunks, release far ones
   // keep the shadow camera centred on the action
   const w = game.world, tgt = game.vehicle?.body.position;
   if (!tgt) return;
