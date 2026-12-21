@@ -101,8 +101,8 @@ export function init(game) {
     if (index === 6 && phase === 'outbound') { const daylight = g.weather?.daylight ?? 1; if (daylight < 0.3) nightStarted = true; if (daylight > 0.6 && nightStarted) { if (!nightFailed) { phase = 'return'; syncObjective(); showHint('Geceyi atlattın. Kampa dön!'); g.events.emit('objective', { phase, index, name: NAMES[index], pos: target }); } else { nightStarted = false; nightFailed = false; showHint('Bayıldın. Yeni bir geceyi dene.'); } } }
     if (index >= 7 && index <= 9 && phase === 'outbound') {
       const lore = g.lore || {};
-      const found = lore.found || [];
-      const complete = index === 7 ? (lore.count || 0) >= 5 : index === 8 ? found.some(r => (typeof r === 'number' ? r : r?.id) === 8) : found.some(r => (typeof r === 'number' ? r : r?.id) === 10);
+      const found = [...(lore.found || [])];          // lore.found is a Set of 0-based record ids
+      const complete = index === 7 ? (lore.count || 0) >= 5 : index === 8 ? found.includes(7) : found.includes(9);   // record 8 = briefing, record 10 = the radio
       if (complete) {
         const finished = index; index++; phase = index >= NAMES.length ? 'done' : 'outbound'; syncObjective();
         showHint(phase === 'done' ? 'Sefer zinciri tamamlandı.' : `Yeni hedef: ${NAMES[index]}.`);
