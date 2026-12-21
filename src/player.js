@@ -360,7 +360,9 @@ function animateRig(p, game, dt, adt) {
   // facing: look direction when aiming / first person, otherwise where we walk
   const targetYaw = p.aiming || p.fpsView || !p.moving ? p.yaw : Math.atan2(-d.x, -d.z);
   let dy = targetYaw - m.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-  m.rotation.y += dy * Math.min(1, dt * 9);
+  // aiming: the body locks to the camera at once (no lagging swivel); otherwise turn smoothly
+  if (p.aiming || p.fpsView) m.rotation.y = targetYaw;
+  else m.rotation.y += dy * Math.min(1, dt * 9);
   const speed = p.moving ? (p.running ? 6.4 : 3.2) : 0;
   const def = game.weapons?.def, armed = def && !def.melee, axe = def?.melee;
   // full-body / legs
@@ -380,7 +382,7 @@ function animateRig(p, game, dt, adt) {
     _ax.set(1, 0, 0).applyQuaternion(m.quaternion);                // character's right
     chest.parent.getWorldQuaternion(_pq).invert();
     _ax.applyQuaternion(_pq).normalize();
-    chest.quaternion.premultiply(_q.setFromAxisAngle(_ax, -p.pitch * 0.75));
+    chest.quaternion.premultiply(_q.setFromAxisAngle(_ax, -THREE.MathUtils.clamp(p.pitch, -0.6, 0.6) * 0.6));
   }
   // the weapon follows the aim, not the hand's animated angle: point it at the crosshair when aiming,
   // or along the body in a low-ready angle otherwise

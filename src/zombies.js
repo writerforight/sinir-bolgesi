@@ -195,7 +195,6 @@ function spawn(game, z, around) {
     z.g.visible = true; z.g.rotation.set(0, z.heading, 0);
     z.headTarget.alive = z.bodyTarget.alive = z.legTarget.alive = true;
     game.events.emit('zombie', { state: 'groan', type: z.type, pos: z.pos.clone() });
-    game.events.emit('impact', { strength: 0.25, pos: _v.set(x, w.heightAt(x, zz), zz).clone() });   // snow bursts up
     return true;
   }
   return false;
@@ -335,7 +334,7 @@ export function update(game, dt) {
               game.events.emit('impact', { strength: 0.5, pos: player.position.clone() });
             }
           }
-          else if (game.survival) { game.survival.health = Math.max(0, game.survival.health - 3); game.events.emit('impact', { strength: 0.2, pos: z.pos.clone() }); }
+          else if (game.survival) { game.survival.health = Math.max(0, game.survival.health - 3); game.events.emit('zombie', { state: 'hit', type: z.type, pos: z.pos.clone() }); }
         }
       }
 

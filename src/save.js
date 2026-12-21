@@ -3,6 +3,7 @@
 const KEY = 'sinir-bolgesi-save-v1';
 
 export function init(game) {
+  if (new URLSearchParams(location.search).has('test')) { game.save = () => {}; return; }   // test sessions never touch the player's save
   let data = null;
   try { data = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { data = null; }
   const card = document.querySelector('#start .card');
@@ -22,6 +23,7 @@ export function init(game) {
 
 let acc = 0;
 export function update(game, dt) {
+  if (!game.save || game.save.length === 0 && new URLSearchParams(location.search).has('test')) return;
   if (!game.started) return;
   acc += dt;
   if (acc > 15) { acc = 0; save(game); }
