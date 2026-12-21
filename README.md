@@ -17,7 +17,9 @@ Claude ve ChatGPT'nin birlikte geliştirdiği prototip (iş bölümü: `durum.js
 | Boşluk | el freni (drift) |
 | F | araçtan in / bin |
 | Sağ tık (basılı) | nişan → biraz tutunca dürbün |
-| Sol tık | ateş |
+| Sol tık | ateş / balta savur |
+| 1–5, tekerlek | silah: av tüfeği (dürbün), pompalı, tabanca, arbalet (sessiz), balta |
+| G | yoldaşa emir: takip et → bekle → burayı koru |
 | R | aracı düzelt / şarjör değiştir |
 | E | al, topla, depoyu doldur, ateşte et pişir, sefer hedefi |
 | V | birinci / üçüncü şahıs |
@@ -31,4 +33,8 @@ Claude ve ChatGPT'nin birlikte geliştirdiği prototip (iş bölümü: `durum.js
 - Geyik avla (dürbünle), karkasa E → et + post. Kamp ateşinde E → et pişir, sağlık.
 - Gece kurtlar dolaşır. Buz gölünde araç kayar. Fırtınada görüş ve tutuş düşer.
 - Zombi modu: varsayılan olarak geceleri kardan çıkarlar (P menüsünden Her zaman / Kapalı). Kafadan tek atış, gövdeden üç; araçla ezilirler; silah sesi onları çeker; kamp ateşinin yakınında doğmazlar.
+- Dürbün sadece av tüfeğinde; diğer silahlarda sağ tık gez-arpacıktan nişan alır. Tüfek mermisi ve arbalet oku uçar ve düşer; arbalet oku karda kalır, E ile geri alınır. Balta ağaçtan odun keser.
+- Zombi türleri: yürüyen, koşucu, iri (geri iter), çığlıkçı (sürüyü çağırır), donmuş (mermiye dayanıklı, baltayla parçalanır), sürünen. Bacaktan vurulan sürünmeye geçer. Her 3. gece **sürü gecesi**: kampı savun.
+- Uzak kulübelerde mahsur kalanlar var: yanlarına git, E ile kurtar; yoldaşın olur, araca biner, ateş eder. Kurtardıkça kamp büyür. Kampta tüccar (E): et/post/odun ↔ mermi, yakıt, çorba.
+- Yol (turuncu direkler): araç yolda hızlı, derin karda ağır. Yürürken derin karda yavaşlarsın.
 - İlerleme 15 sn'de bir otomatik kaydedilir.
