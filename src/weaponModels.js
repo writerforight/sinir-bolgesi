@@ -6,6 +6,7 @@ const WOOD = '#6b4528';
 const STEEL = '#33363b';
 const DARK = '#222';
 const GLOVE = '#323a43';
+const SIGHT_ORANGE = '#ff7a2a';
 
 export function buildWeaponModel(id, firstPerson) {
   if (!WEAPON_IDS.includes(id)) throw new Error(`Unknown weapon: ${id}`);
@@ -57,6 +58,25 @@ export function buildWeaponModel(id, firstPerson) {
     box('axe head',[.1,.2,.17],[0,.025,-.34],steel);
     box('bright cutting edge',[.025,.18,.15],[-.062,.025,-.34],material('#c5cbd0',.35,.3));
     muzzle.position.set(0,.025,-.38);
+  }
+  if (id === 'rifle') {
+    group.userData.sightHeight = .0975;
+    group.userData.scope = true;
+  } else if (id === 'shotgun' || id === 'pistol' || id === 'crossbow') {
+    const sightZ = id === 'shotgun' ? -.57 : id === 'pistol' ? -.155 : -.27;
+    const sightTop = id === 'pistol' ? .0875 : id === 'crossbow' ? .0925 : .0925;
+    const sightWidth = id === 'pistol' ? .065 : .075;
+    // Rear notch: two slim posts leave a clear U-shaped gap in the middle.
+    const postHeight = .03, postWidth = .012;
+    for (const x of [-sightWidth / 2 + postWidth / 2, sightWidth / 2 - postWidth / 2]) {
+      box('rear sight post', [postWidth, postHeight, .018], [x, sightTop - postHeight / 2, sightZ], steel);
+    }
+    const frontZ = id === 'shotgun' ? -.59 : id === 'pistol' ? -.17 : -.32;
+    box('front sight', [.012, .03, .018], [0, sightTop - .015, frontZ], steel);
+    const orange = new THREE.MeshStandardMaterial({ color: SIGHT_ORANGE, emissive: SIGHT_ORANGE, emissiveIntensity: .35, roughness: .55 });
+    box('front sight dot', [.012, .006, .018], [0, sightTop - .003, frontZ], orange);
+    group.userData.sightHeight = sightTop;
+    group.userData.sightZ = sightZ;
   }
   group.userData.muzzle=muzzle;
   if (pump) group.userData.pump=pump;
