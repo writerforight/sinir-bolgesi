@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 // A five-step field journal teaches driving, salvage, hunting, ice and night travel.
-const NAMES = ['Eski Röle', 'Hurda Araç', 'Av Kulesi', 'Buz Gölü', 'Gece Kulübesi'];
+const NAMES = ['Eski Röle', 'Hurda Araç', 'Av Kulesi', 'Buz Gölü', 'Gece Kulübesi', 'Kayıp Kurtarılan', 'Uzun Gece'];
 const clampIndex = i => Math.max(0, Math.min(NAMES.length, Number.isInteger(i) ? i : 0));
 
 export function init(game) {
@@ -19,12 +19,14 @@ export function init(game) {
 
   const panel = document.createElement('div');
   panel.id = 'expedition';
-  panel.innerHTML = '<strong>SEFER 1/5 · ESKİ RÖLE</strong><span>İşaretli telsiz direğine git ve sinyal kaydını al.</span><small>Direğe yaklaş ve E’ye bas.</small><b class="drive">0 <em>km/sa</em></b><small class="meta"></small>';
+  panel.innerHTML = '<strong>SEFER 1/7 · ESKİ RÖLE</strong><span>İşaretli telsiz direğine git ve sinyal kaydını al.</span><small>Direğe yaklaş ve E’ye bas.</small><b class="drive">0 <em>km/sa</em></b><small class="meta"></small>';
   document.body.appendChild(panel);
 
   let phase = 'outbound', index = 0, lastInteract = false, hintUntil = 0;
   let meatAtStart = game.inventory?.meat || 0;
   let fuelAtStart = game.inventory?.fuel || 0;
+  let companionsAtStart = game.npcs?.companions?.length || 0;
+  let nightStarted = false, nightFailed = false;
   const getCamp = () => game.world.camp?.position || origin;
   function missionTarget(i) {
     if (i === 0) return world.landmarks?.mast || nearest;
@@ -32,6 +34,8 @@ export function init(game) {
     if (i === 2) return world.landmarks?.stand || nearest;
     if (i === 3 && world.lake) { const x = world.lake.x - world.lake.r - 12, z = world.lake.z; return { x, z, y: world.heightAt(x, z) }; }
     if (i === 4) return remote;
+    if (i === 5) return (game.npcs?.list || []).find(n => n.role === 'stranded')?.position || origin;
+    if (i === 6) return getCamp();
     return origin;
   }
   function syncObjective() {
@@ -41,7 +45,7 @@ export function init(game) {
     if (t) target.set(t.x, t.level ?? t.y ?? world.heightAt(t.x, t.z), t.z);
     marker.visible = index < NAMES.length && phase === 'outbound';
     marker.position.set(target.x, target.y, target.z);
-    if (game.objective) Object.assign(game.objective, { phase, index, target, origin: getCamp(), meatAtStart, fuelAtStart });
+    if (game.objective) Object.assign(game.objective, { phase, index, target, origin: getCamp(), meatAtStart, fuelAtStart, companionsAtStart, nightStarted, nightFailed });
     const name = index < NAMES.length ? NAMES[index] : 'Serbest Keşif';
     panel.querySelector('strong').textContent = `SEFER ${Math.min(index + 1, NAMES.length)}/${NAMES.length} · ${name.toLocaleUpperCase('tr-TR')}`;
   }
@@ -51,12 +55,15 @@ export function init(game) {
     index = clampIndex(e?.index); phase = e?.phase || 'outbound';
     meatAtStart = Number.isFinite(e?.meatAtStart) ? e.meatAtStart : (game.inventory?.meat || 0);
     fuelAtStart = Number.isFinite(e?.fuelAtStart) ? e.fuelAtStart : (game.inventory?.fuel || 0);
+    companionsAtStart = Number.isFinite(e?.companionsAtStart) ? e.companionsAtStart : (game.npcs?.companions?.length || 0);
+    nightStarted = Boolean(e?.nightStarted); nightFailed = Boolean(e?.nightFailed);
     syncObjective();
     showHint(phase === 'done' ? 'Sefer zinciri tamam. Serbest keşfe devam et.' : phase === 'return' ? 'Hedef bulundu. Kampa dön.' : 'Görevine devam et.');
   });
   game.events.on('harvest', e => showHint('Av tamamlandı: +' + e.meat + ' et, +' + e.hide + ' post.'));
   game.events.on('impact', e => { if (e?.strength > 0.68) showHint('Sert darbe! Aracı kayalardan uzak tut.'); });
   game.events.on('playerHurt', e => showHint('Yaralandın · sağlık ' + Math.round(e.health) + '/100'));
+  game.events.on('playerDown', () => { if (index === 6 && nightStarted) nightFailed = true; });
 
   function showHint(text) {
     const small = panel.querySelector('small');
@@ -69,18 +76,23 @@ export function init(game) {
     if (index === 2) return (g.inventory?.meat || 0) <= meatAtStart ? 'Kule çevresindeki geyiklerden birini avla; karkasa E ile yaklaş.' : 'Et bulundu. Kulede E ile avı kaydet.';
     if (index === 3) return 'Buzun üstünden karşı kıyıya geç ve E’ye bas.';
     if (index === 4) return (g.weather?.daylight ?? 1) > 0.23 ? 'Gece olunca uzak kulübeye git; hava kararırken kampta bekle.' : 'Gece kulübesine ulaş ve E ile işareti bırak.';
+    if (index === 5) return 'Mahsur kalanı bul, yanına git ve E ile kurtar.';
+    if (index === 6) return 'Geceyi kampın yakınında atlat. Ateş zombileri uzak tut.';
     return 'Sefer zinciri tamamlandı.';
   }
   function reward(g, completedIndex) {
     if (g.player) g.player.reserve = Math.min(60, (g.player.reserve || 0) + 2);
     if (g.survival) g.survival.fuel = Math.min(100, g.survival.fuel + 12);
-    const items = ['harita notu', 'yakıt ve mermi', 'av kaydı', 'buz geçiş notu', 'kurt bölgesi haritası'];
+    const items = ['harita notu', 'yakıt ve mermi', 'av kaydı', 'buz geçiş notu', 'kurt bölgesi haritası', 'kurtarılan yol arkadaşı', 'mermi ikmali'];
+    if (completedIndex === 6) for (const weapon of Object.values(g.weapons?.state || {})) weapon.reserve = (weapon.reserve || 0) + 15;
     g.events.emit('objective', { phase: 'reward', index: completedIndex, name: NAMES[completedIndex], reward: items[completedIndex] });
     g.survival?.toast?.(`Sefer ödülü: ${items[completedIndex]} · +12 yakıt · +2 mermi`);
   }
   function update(g, dt) {
     const v = g.vehicle;
     if (!v?.body) return;
+    if (index === 5 && phase === 'outbound' && (g.npcs?.companions?.length || 0) > companionsAtStart) { phase = 'return'; syncObjective(); showHint('Kayıp bulundu. Kampa dön!'); g.events.emit('objective', { phase, index, name: NAMES[index], pos: target }); }
+    if (index === 6 && phase === 'outbound') { const daylight = g.weather?.daylight ?? 1; if (daylight < 0.3) nightStarted = true; if (daylight > 0.6 && nightStarted) { if (!nightFailed) { phase = 'return'; syncObjective(); showHint('Geceyi atlattın. Kampa dön!'); g.events.emit('objective', { phase, index, name: NAMES[index], pos: target }); } else { nightStarted = false; nightFailed = false; showHint('Bayıldın. Yeni bir geceyi dene.'); } } }
     const camp = getCamp();
     g.objective.origin = camp;
     const p = g.player?.onFoot ? g.player.position : v.body.position;
@@ -111,6 +123,8 @@ export function init(game) {
         index++; phase = index >= NAMES.length ? 'done' : 'outbound';
         meatAtStart = g.inventory?.meat || 0;
         fuelAtStart = g.inventory?.fuel || 0;
+        companionsAtStart = g.npcs?.companions?.length || 0;
+        nightStarted = false; nightFailed = false;
         syncObjective();
         showHint(phase === 'done' ? 'Sefer zinciri tamam! Serbest keşfe devam et.' : `Ödül alındı. Yeni hedef: ${NAMES[index]}.`);
         g.events.emit('objective', { phase, index, name: NAMES[index] || 'Serbest Keşif', pos: target });
