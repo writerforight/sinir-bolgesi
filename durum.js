@@ -1,5 +1,6 @@
 window.DURUM = {
   "proje": "Sınır Bölgesi — karlı açık dünya",
+  "simdi": "14:26 · Bekliyor: ChatGPT 3 iş yapıyor (gez-arpacık, araç hasarı, büyüyen kamp). 14:30'da test ederim.",
   "faz": "M4–M6 + estetik: silahlar, zombi türleri, dost NPC, yol, aurora, gökyüzü",
   "gorevler": [
     {"id": 40, "baslik": "M4 · Silah sistemi: tüfek (balistik+dürbün), pompalı, tabanca, arbalet (sessiz), balta; gez-göz nişan", "sahip": "claude", "durum": "bitti"},

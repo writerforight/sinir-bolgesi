@@ -9,13 +9,13 @@ h1{font-size:20px;margin:0 0 4px}#faz{color:#9aa;margin-bottom:22px}#faz.done{co
 .s-bitti{opacity:.5;text-decoration:line-through}.s-yapılıyor{outline:1px solid #fbbf24}
 .l{padding:7px 0;border-bottom:1px solid #2a2d31}.l small{color:#778}#ts{color:#556;font-size:12px;margin-top:20px}
 </style></head><body>
-<h1 id="p"></h1><div id="faz"></div>
+<h1 id="p"></h1><div id="faz"></div><div id="simdi" style="margin:-12px 0 20px;padding:8px 12px;border-radius:8px;background:#1f2a22;color:#9fe3b0;font-size:14px"></div>
 <div class="cols"><div><h2>Görevler</h2><div id="g"></div></div><div><h2>Günlük</h2><div id="l"></div></div></div>
 <div id="ts"></div>
 <script>
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 function draw(){const d=window.DURUM;if(!d)return;
-p.textContent=d.proje;faz.textContent=d.faz;faz.className=/TAMAMLANDI/.test(d.faz)?'done':'';
+p.textContent=d.proje;faz.textContent=d.faz;faz.className=/TAMAMLANDI/.test(d.faz)?'done':'';simdi.textContent=d.simdi?('ŞU AN · '+d.simdi):'';
 g.innerHTML=d.gorevler.map(t=>`<div class="t s-${t.durum}"><span class="b ${t.sahip}">${esc(t.sahip)}</span><span>${esc(t.baslik)}</span><small style="margin-left:auto;color:#889">${esc(t.durum)}</small></div>`).join('');
 l.innerHTML=d.gunluk.map(e=>`<div class="l"><small>${esc(e.zaman)} · </small><span class="b ${e.ajan}">${esc(e.ajan)}</span> ${esc(e.metin)}</div>`).join('');
 ts.textContent='Son kontrol: '+new Date().toLocaleTimeString('tr');}
