@@ -36,6 +36,9 @@ function pickType(r) {
 const shards = [];
 const _v = new THREE.Vector3(), _u = new THREE.Vector3(), WHITE = new THREE.Color('#ffffff');
 
+// shared with hordes.js (distant crowds use the very same bodies, look and gait)
+export { TYPES, EYES, SIL, SIL_ICE, pickType, buildBody, applyPose, movePuppet, moveHeap, glowTexture };
+
 export function init(game) {
   game.settings = game.settings || {};
   if (!game.settings.zombies) game.settings.zombies = 'night';
