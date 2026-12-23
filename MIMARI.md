@@ -52,3 +52,9 @@ Her ajan görevini bitirince: `node --check` + `git add <kendi dosyaları> durum
 `coord/README.md` klasörlerin görevini tanımlar. ChatGPT'nin işleri `coord/chatgpt/INBOX.md`, Claude'un yanıtları `coord/claude/INBOX.md`, ortak oynanış bulguları `coord/shared/PLAYTEST_LOG.md` içinde tutulur. `durum.js` yalnızca görev sahibi/evre takibi içindir. `src/main.js` modül sırası ana entegrasyon kaynağıdır; her iki ajan kod eklediğinde yeni modüllerin sırasını ve `game` API'sini burada/MIMARI.md'de eşleştirir.
 
 Güncel modül sırası: `world → landmarks → weather → vehicle → player → tracks → survival → camera → hud → compass → camp → map → wildlife → particles → drift → save → menu → audio`.
+
+## Araç paketi (2026-12-23, Claude)
+- `drivetrain.js`: `vehicle.engine` {on, key 0..2, cranking, rpm, gear, shift, load, temp, rough}; `vehicle.drivePower`, `vehicle.rpm` (0..1), `lightMode`, `horn`. Olay: `engine` {state: key|crank|catch|off|stall|shift|short|nocatch|nofuel}.
+- `enginedsp.js` (saf ses hesabı) → `engineworklet.js` → `enginesound.js`; `audio.js` osilatörleri yalnızca AudioWorklet yoksa çalar.
+- `cabin.js`: `player.cockpit`, `game.cabin`; kabin aracın gövdesine değil sahneye bağlıdır (gövde GLB yüklenince temizleniyor). Aracın modeli değişirse kabin ölçüleri de (WS, EYE) güncellenmeli.
+- Modül sırası: `vehicle → drivetrain → … → survival → cabin → camera → … → audio → enginesound`.

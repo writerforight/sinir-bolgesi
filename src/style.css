@@ -73,3 +73,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#cfd8e3;font-family:sy
 #pause button{font-size:15px;padding:9px 20px;border:0;border-radius:6px;background:#e8eef6;cursor:pointer}
 #pause button.secondary{background:transparent;color:#eef;border:1px solid #eef6}
 #pause .keys{opacity:.6;font-size:12px;max-width:340px;line-height:1.5}
+
+/* driver's seat view: keep the mirror and the dials free */
+.in-cab #expedition{top:auto;bottom:12px;right:12px;width:230px;padding:7px 11px;gap:2px;background:#17202b8c;box-shadow:none;border-color:#e8c98a2b}.in-cab #expedition strong{font-size:10px}.in-cab #expedition span{font-size:12px}.in-cab #expedition small{font-size:11px}.in-cab #expedition .drive,.in-cab #expedition .meta{display:none}
+.in-cab #enter-tip{bottom:14px;font-size:13px;opacity:.75}
+.in-cab.coarse #expedition .drive{display:block;font-size:20px}.in-cab.coarse #expedition .drive em{font-size:10px}

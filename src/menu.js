@@ -5,17 +5,18 @@ import { STYLES, ANIMS } from './postfx.js';
 const KEY = 'sinir-bolgesi-settings';
 const TABS = [['devam', 'Devam'], ['gorunum', 'Görünüm'], ['ses', 'Ses'], ['oynanis', 'Oynanış'], ['kontroller', 'Kontroller'], ['kayit', 'Kayıt']];
 const CONTROLS = [
-  ['W A S D', 'sür / yürü'], ['Shift', 'koş'], ['Boşluk', 'el freni'], ['F', 'araçtan in / bin'],
+  ['W A S D', 'sür / yürü'], ['Shift', 'koş'], ['Boşluk', 'el freni'], ['T', 'kontak: basılı tut = marş, çalışırken = kapat'], ['L / H', 'farlar / korna'], ['F', 'araçtan in / bin'],
   ['Fare', 'bak (tıkla: fareyi kilitle)'], ['Sol tık', 'ateş / balta savur'], ['Sağ tık', 'nişan · tüfekte dürbün, diğerlerinde gez-arpacık'],
   ['1–5, tekerlek', 'silah değiştir'], ['R', 'şarjör / aracı düzelt'], ['E', 'al, topla, kurtar, takas, pişir, sefer'],
-  ['G', 'yoldaşa emir'], ['V', 'birinci / üçüncü şahıs'], ['Tab', 'harita'], ['K', 'görünüm paneli'], ['M', 'müzik aç/kapat'], ['P / Esc', 'bu menü'],
+  ['G', 'yoldaşa emir'], ['V', 'birinci / üçüncü şahıs · araçta: içeriden / dışarıdan'], ['Tab', 'harita'], ['K', 'görünüm paneli'], ['M', 'müzik aç/kapat'], ['P / Esc', 'bu menü'],
 ];
 
 export function init(game) {
   const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } })();
-  game.settings = Object.assign({ quality: 'high', sens: 1, zombies: 'night', zombiesDay: 'none', dawnRetreat: true, fov: 60, volume: { master: 1, music: 1, ambience: 1 } }, game.settings || {}, saved);
+  game.settings = Object.assign({ quality: 'high', sens: 1, zombies: 'night', zombiesDay: 'none', dawnRetreat: true, fov: 60, ignition: 'manual', cockpit: false, mirror: true, volume: { master: 1, music: 1, ambience: 1 } }, game.settings || {}, saved);
   const S = game.settings;
-  const store = () => localStorage.setItem(KEY, JSON.stringify({ quality: S.quality, sens: S.sens, zombies: S.zombies, zombiesDay: S.zombiesDay, dawnRetreat: S.dawnRetreat, fov: S.fov, volume: S.volume }));
+  const store = () => localStorage.setItem(KEY, JSON.stringify({ quality: S.quality, sens: S.sens, zombies: S.zombies, zombiesDay: S.zombiesDay, dawnRetreat: S.dawnRetreat, fov: S.fov, ignition: S.ignition, cockpit: S.cockpit, mirror: S.mirror, volume: S.volume }));
+  game.saveSettings = store;
 
   const css = document.createElement('style');
   css.textContent = `
@@ -66,6 +67,7 @@ export function init(game) {
         <h3>SES</h3>
         <div class="opt"><span>Genel</span><input data-vol="master" type="range" min="0" max="1" step="0.05"></div>
         <div class="opt"><span>Müzik</span><input data-vol="music" type="range" min="0" max="1" step="0.05"></div>
+        <div class="opt"><span>Motor ve araç</span><input data-vol="engine" type="range" min="0" max="1" step="0.05"></div>
         <div class="opt"><span>Ortam (rüzgâr, uzak sesler)</span><input data-vol="ambience" type="range" min="0" max="1" step="0.05"></div>
         <p style="opacity:.6;font-size:12px">M tuşu müziği anında açıp kapatır.</p>
       </section>
@@ -75,6 +77,9 @@ export function init(game) {
         <div class="opt"><span>Gündüz zombileri</span><select id="m-zd"><option value="none">Yok</option><option value="few">Birkaç başıboş</option><option value="many">Çok</option></select></div>
         <div class="opt"><span>Şafakta kara gömülsünler</span><select id="m-dr"><option value="1">Evet</option><option value="0">Hayır, sabah da kalsınlar</option></select></div>
         <div class="opt"><span>Fare hassasiyeti <small id="sensv"></small></span><input id="m-sens" type="range" min="0.3" max="2.5" step="0.1"></div>
+        <div class="opt"><span>Kontak</span><select id="m-ign"><option value="manual">Elle (T basılı tut)</option><option value="auto">Otomatik (gaza basınca)</option></select></div>
+        <div class="opt"><span>Araç kamerası</span><select id="m-cab"><option value="0">Dışarıdan</option><option value="1">İçeriden</option></select></div>
+        <div class="opt"><span>Canlı dikiz aynası</span><select id="m-mir"><option value="1">Açık</option><option value="0">Kapalı (hızlı)</option></select></div>
         <div class="opt"><span>Birinci şahıs görünüm</span><select id="m-fps"><option value="0">Kapalı</option><option value="1">Açık</option></select></div>
       </section>
       <section data-sec="kontroller"><h3>KONTROLLER</h3><table>${CONTROLS.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table></section>
@@ -101,6 +106,7 @@ export function init(game) {
     }
     $('#m-q').value = S.quality; $('#m-fov').value = S.fov; $('#fovv').textContent = S.fov + '°';
     $('#m-z').value = S.zombies; $('#m-zd').value = S.zombiesDay; $('#m-dr').value = S.dawnRetreat === false ? '0' : '1'; $('#m-sens').value = S.sens; $('#sensv').textContent = (+S.sens).toFixed(1) + '×';
+    $('#m-ign').value = S.ignition; $('#m-cab').value = game.player?.cockpit ? '1' : '0'; $('#m-mir').value = S.mirror ? '1' : '0';
     $('#m-fps').value = game.player?.fps ? '1' : '0';
     el.querySelectorAll('[data-vol]').forEach(i => { i.value = S.volume[i.dataset.vol] ?? 1; });
     // status
@@ -139,6 +145,9 @@ export function init(game) {
   $('#m-zd').addEventListener('change', e => { S.zombiesDay = e.target.value; store(); });
   $('#m-dr').addEventListener('change', e => { S.dawnRetreat = e.target.value === '1'; store(); });
   $('#m-sens').addEventListener('input', e => { S.sens = +e.target.value; store(); sync(); });
+  $('#m-ign').addEventListener('change', e => { S.ignition = e.target.value; store(); });
+  $('#m-cab').addEventListener('change', e => { game.cabin?.set(game, e.target.value === '1'); });
+  $('#m-mir').addEventListener('change', e => { S.mirror = e.target.value === '1'; store(); });
   $('#m-fps').addEventListener('change', e => { if (game.player) game.player.fps = e.target.value === '1'; });
   el.querySelectorAll('[data-vol]').forEach(i => i.addEventListener('input', () => { S.volume[i.dataset.vol] = +i.value; game.audioCtl?.set(i.dataset.vol, +i.value); store(); }));
 

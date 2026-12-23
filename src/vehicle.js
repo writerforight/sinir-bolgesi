@@ -53,6 +53,7 @@ export function init(game) {
     // Keep headlights and brake lamps from the imported mesh, while simulating the wheels separately.
     body.clear();
     body.add(art);
+    body.userData.art = art;
 
     const head = new THREE.SpotLight('#ffe8c0', 40, 60, 0.55, 0.6, 1.4);
     head.position.set(0, -0.25, -2.05);
@@ -116,8 +117,7 @@ export function update(game, dt) {
   _fwd.set(0, 0, -1).applyQuaternion(v.body.quaternion);
   v.speed = v.velocity.dot(_fwd);
   const grounded = v.wheels.some(w => w.onGround);
-  const rpmTarget = grounded ? Math.min(1, Math.abs(v.speed) / 26 + Math.abs(v.throttle) * 0.25) : Math.abs(v.throttle) * 0.9;
-  v.rpm += (rpmTarget - v.rpm) * Math.min(1, dt * 4);
+  // v.rpm, v.drivePower: drivetrain.js
   if (!grounded) v.airTime += dt;
   else {
     if (v.airTime > 0.35) game.events.emit('land', { strength: Math.min(1, v.airTime / 1.5), pos: v.body.position.clone() });
@@ -127,9 +127,11 @@ export function update(game, dt) {
 
   // headlights follow daylight; tail lights glow brighter when braking
   const ud = v.body.userData, day = game.weather?.daylight ?? 1;
-  const lightsOn = day < 0.55;
-  ud.head.intensity = lightsOn ? 55 * (1 - day) + 10 : 0;
-  ud.lampMat.emissiveIntensity = lightsOn ? 2.2 : 0.4;
+  const E = v.engine, contact = !E || E.key > 0, dim = E?.cranking ? 0.35 : 1;      // the starter pulls the battery down
+  const lightsOn = contact && (v.lightMode === 'on' || (v.lightMode !== 'off' && day < 0.55));
+  v.lightsOn = lightsOn;
+  ud.head.intensity = lightsOn ? (55 * (1 - day) + 10) * dim * (game.player?.cockpit && !game.player.onFoot ? (game.look?.style === 'orijinal' ? 2.4 : 10) : 1) : 0;   // low eye point: more reach
+  ud.lampMat.emissiveIntensity = lightsOn ? 2.2 * dim : 0.4;
   ud.tailMat.emissiveIntensity = (v.brake ? 2.5 : 0.4) + (lightsOn ? 0.8 : 0);
 
   // upside down or stuck on its side: tell the player about R
@@ -189,7 +191,7 @@ function step(game, v, world, h) {
     let fLat = -vLat * 20000 * (w.onIce ? 0.3 : 1);
     // longitudinal: engine, brakes, rolling resistance
     let fLong = 0;
-    if (v.throttle) fLong += (ENGINE_F / driven) * (v.enginePower ?? 1) * v.throttle * Math.max(0.25, 1 - Math.abs(v.speed) / 38);
+    if (v.throttle) fLong += (ENGINE_F / driven) * (v.enginePower ?? 1) * (v.drivePower ?? 1) * v.throttle * Math.max(0.25, 1 - Math.abs(v.speed) / 38);
     if (v.brake) fLong -= Math.sign(vLong) * Math.min(BRAKE_F / 4, Math.abs(vLong) * 6000);
     if (v.handbrake && !w.front) fLong -= Math.sign(vLong) * Math.min(BRAKE_F / 3, Math.abs(vLong) * 4000);
     fLong -= vLong * (w.onRoad ? 22 : w.onIce ? 15 : 85);   // packed road rolls easy, deep snow drags

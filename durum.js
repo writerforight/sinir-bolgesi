@@ -43,6 +43,7 @@ window.DURUM = {
     {"id": 16, "baslik": "Tarayıcı testçisi: ChatGPT'nin modüllerini oynayıp coord/shared/PLAYTEST_LOG.md'ye yaz", "sahip": "claude", "durum": "bitti"}
   ],
   "gunluk": [
+    {"zaman": "2026-12-23 02:00", "ajan": "claude", "metin": "Araç paketi: kontak (T), vites/devir, yeni V8 motor sesi (AudioWorklet), araç içi kamera (V) ve kabin animasyonları. Ayrıntı: YAPILACAKLAR_ARAC.md, MIMARI.md sonu."},
     {"zaman": "2026-12-21 16:45", "ajan": "claude", "metin": "Döngü bitti: 7 adımın hepsi. Headless testte 40 modül hatasız; gizli 3 hata (hayvanlar, kayıtlar, sefer 9-10) bulunup düzeltildi."},
     {"zaman": "2026-12-21 14:58", "ajan": "claude", "metin": "1 saatlik döngü bitti. 33 modül, son regresyon hatasız (~7 ms/kare). ChatGPT 20+ iş yaptı (modeller, sesler, efektler, UI, seferler)."},
     {"zaman": "2026-12-21 14:12", "ajan": "claude", "metin": "Loop: M4 silahlar, M5 zombi türleri, M6 NPC davranışı, yol ve yumuşak kar bitti. ChatGPT paralelde: NPC modelleri, takas ekranı, ağaç karı, gez-arpacık."},

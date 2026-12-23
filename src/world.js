@@ -242,6 +242,7 @@ export function init(game) {
     const m4 = new THREE.Matrix4();
     for (let i = 0; i < roadPts.length; i += 12) {
       const q = roadPts[i], qn = roadPts[(i + 1) % roadPts.length];
+      if (Math.hypot(q.x, q.z) < 9) continue;                      // the truck starts here: no pole through its bonnet
       const t = new THREE.Vector3(qn.x - q.x, 0, qn.z - q.z).normalize(), side = (i / 12) % 2 ? 1 : -1;
       const x = q.x - t.z * 3.4 * side, z = q.z + t.x * 3.4 * side;
       m4.makeTranslation(x, heightAtLate(x, z) - 0.1, z);

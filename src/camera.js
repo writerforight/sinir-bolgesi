@@ -4,14 +4,14 @@ import * as THREE from 'three';
 let yawOff = 0, pitch = 0.32, dist = 9, dragging = false, lastDrag = -10;
 const pos = new THREE.Vector3(), look = new THREE.Vector3(), tmp = new THREE.Vector3();
 
-let shake = 0;
+let shake = 0, wasInCab = false;
 const shakeV = new THREE.Vector3();
 export function init(game) {
   game.events.on('impact', e => { shake = Math.min(1, shake + e.strength * 0.9); });
   game.events.on('land', e => { shake = Math.min(1, shake + e.strength * 0.5); });
   game.events.on('shot', () => { shake = Math.min(1, shake + 0.12); });
   const el = game.renderer.domElement;
-  el.addEventListener('pointerdown', e => { if (game.player?.onFoot) return; dragging = true; el.setPointerCapture(e.pointerId); });
+  el.addEventListener('pointerdown', e => { if (game.player?.onFoot || game.player?.cockpit) return; dragging = true; el.setPointerCapture(e.pointerId); });
   el.addEventListener('pointerup', () => { dragging = false; });
   el.addEventListener('pointermove', e => {
     if (!dragging) return;
@@ -74,11 +74,14 @@ export function update(game, dt) {
     pos.copy(game.camera.position);
     return;
   }
-  if (game.player?.onFoot) onFoot(game, dt); else onVehicle(game, dt);
+  const inCab = !game.player?.onFoot && game.player?.cockpit && game.cabin;
+  if (inCab !== wasInCab) { wasInCab = inCab; game.camera.near = inCab ? 0.05 : 0.1; game.camera.updateProjectionMatrix(); pos.copy(game.camera.position); }
+  if (inCab) game.cabin.camera(game, dt);
+  else if (game.player?.onFoot) onFoot(game, dt); else onVehicle(game, dt);
   // short, decaying screen shake
   if (shake > 0.001) {
     const t = game.time * 45;
-    shakeV.set(Math.sin(t * 1.3), Math.sin(t * 1.7 + 1), Math.sin(t * 1.1 + 2)).multiplyScalar(shake * shake * 0.35);
+    shakeV.set(Math.sin(t * 1.3), Math.sin(t * 1.7 + 1), Math.sin(t * 1.1 + 2)).multiplyScalar(shake * shake * (inCab ? 0.05 : 0.35));
     game.camera.position.add(shakeV);
     shake *= Math.exp(-dt * 5);
   }

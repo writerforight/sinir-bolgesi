@@ -92,19 +92,19 @@ export function update(game, dt) {
   s.ui.tick(dt);
 
   // fuel use follows engine load; an empty tank or a wreck limits the engine
-  s.fuel = Math.max(0, s.fuel - (0.012 + Math.abs(v.throttle) * v.rpm * 0.16) * dt);
+  s.fuel = Math.max(0, s.fuel - (v.engine && !v.engine.on ? 0 : 0.012 + Math.abs(v.throttle) * v.rpm * 0.2) * dt);
   v.enginePower = s.fuel <= 0 ? 0 : 0.35 + 0.65 * Math.min(1, s.health / 40);
   if (s.fuel <= 0 && !s.warnedFuel) { s.warnedFuel = true; s.toast('Yakıt bitti! Bidon bul ve E ile doldur'); }
   if (s.fuel > 0) s.warnedFuel = false;
 
-  // warmth: cold outside, warm in the running truck or next to a cabin
+  // warmth: cold outside, warm in the truck (engine running) or next to a cabin
   const pos = p?.onFoot ? p.position : v.body.position;
   const night = game.weather?.daylight != null ? 1 - game.weather.daylight : 0;
   const storm = game.weather?.snow || 0;
   const nearCabin = game.world.cabins.some(c => Math.hypot(c.x - pos.x, c.z - pos.z) < 9);
   let dw;
   if (nearCabin) dw = 6;
-  else if (!p?.onFoot) dw = s.fuel > 0 ? 3 : -0.4;
+  else if (!p?.onFoot) dw = v.engine?.on ? 3 : -0.25;                 // the heater needs a running engine
   else dw = -(0.45 + storm * 0.9 + night * 0.6) * (p.running ? 0.8 : 1);
   s.warmth = THREE.MathUtils.clamp(s.warmth + dw * dt, 0, 100);
   if (s.warmth < 25 && !s.warnedCold) { s.warnedCold = true; s.toast('Donuyorsun — araca ya da bir kulübeye dön'); }

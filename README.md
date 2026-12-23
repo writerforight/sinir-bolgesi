@@ -14,7 +14,9 @@ Claude ve ChatGPT'nin birlikte geliştirdiği prototip (iş bölümü: `durum.js
 |---|---|
 | W/S, A/D | gaz/fren, direksiyon (yayayken yürü) |
 | Shift | koş |
+| T | kontak: basılı tut = marş, motor çalışırken = kapat |
 | Boşluk | el freni (drift) |
+| L / H | farlar / korna |
 | F | araçtan in / bin |
 | Sağ tık (basılı) | nişan → biraz tutunca dürbün |
 | Sol tık | ateş / balta savur |
@@ -22,12 +24,14 @@ Claude ve ChatGPT'nin birlikte geliştirdiği prototip (iş bölümü: `durum.js
 | G | yoldaşa emir: takip et → bekle → burayı koru |
 | R | aracı düzelt / şarjör değiştir |
 | E | al, topla, depoyu doldur, ateşte et pişir, sefer hedefi |
-| V | birinci / üçüncü şahıs |
+| V | birinci / üçüncü şahıs; araçtayken içeriden / dışarıdan |
 | Tab | harita |
 | P | duraklat (grafik kalitesi, fare hassasiyeti, yeni oyun) |
 | M | müzik aç/kapat |
 
 ## Oynanış
+- **Kontak:** araç kapalı başlar. T'yi motor alana kadar basılı tut; soğukta ve hasarlıyken uzun sürer. Motor kapalıyken yakıt yanmaz ama kabin de ısınmaz. P menüsünden otomatik kontak seçilebilir.
+- **Kabin:** V ile içeri geç, bir kez tıkla ve fareyle etrafa bak. Göstergeler gerçek değerleri gösterir, silecekler camdaki karı temizler, soğuk motorda cam buzludur.
 - **Yakıt / Araç / Isı** barları sol üstte. Yakıt bidonlarını (sarı ışıklı kırmızı bidon) E ile al, aracın yanında E ile doldur.
 - Yayayken üşürsün; araç, kulübe ve kamp ateşi ısıtır. Gece ve fırtına daha soğuk.
 - Geyik avla (dürbünle), karkasa E → et + post. Kamp ateşinde E → et pişir, sağlık.

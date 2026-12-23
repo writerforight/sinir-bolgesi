@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // Modules load in this order. Each exports init(game) and optionally update(game, dt).
 // A module that fails to load is skipped, so one broken file does not stop the game.
-const MODULES = ['animstyle', 'world', 'landmarks', 'poi', 'weather', 'aurora', 'skyfx', 'vehicle', 'player', 'weapons', 'tracks', 'survival', 'camera', 'hud', 'compass', 'camp', 'npcs', 'trader', 'campgrow', 'map', 'wildlife', 'zombies', 'military', 'lore', 'birds', 'particles', 'snowfall', 'treefx', 'lightshafts', 'weaponbar', 'vehicledamage', 'frostfx', 'drift', 'save', 'menu', 'hordes', 'traffic', 'postfx', 'samples', 'lodcull', 'audio'];
+const MODULES = ['animstyle', 'world', 'landmarks', 'poi', 'weather', 'aurora', 'skyfx', 'vehicle', 'drivetrain', 'player', 'weapons', 'tracks', 'survival', 'cabin', 'camera', 'hud', 'compass', 'camp', 'npcs', 'trader', 'campgrow', 'map', 'wildlife', 'zombies', 'military', 'lore', 'birds', 'particles', 'snowfall', 'treefx', 'lightshafts', 'weaponbar', 'vehicledamage', 'frostfx', 'drift', 'save', 'menu', 'hordes', 'traffic', 'postfx', 'samples', 'lodcull', 'audio', 'enginesound'];
 
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -71,7 +71,7 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 1 / 20);
   if (!game.paused) game.time += dt;
   for (const { name, mod } of game.modules) {
-    if (!mod.update || (game.paused && name !== 'menu' && name !== 'audio')) continue;   // music keeps playing in the pause menu
+    if (!mod.update || (game.paused && name !== 'menu' && name !== 'audio' && name !== 'enginesound')) continue;   // music keeps playing in the pause menu
     try { mod.update(game, dt); } catch (e) { console.error(name, e); mod.update = null; }
   }
   // a render error must never freeze the game: log it once, fall back to a plain render

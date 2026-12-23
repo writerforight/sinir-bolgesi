@@ -117,7 +117,8 @@ export function init(game) {
     if (e.code === 'KeyF') toggleVehicle(game);
     if (e.code === 'KeyR' && p.onFoot) reload(p, game);
     if (e.code === 'Space' && p.onFoot && p.grounded && !p.downed) { p.vy = 5.2; p.grounded = false; p.airT = 0; p.jumpStart = true; }
-    if (e.code === 'KeyV' && p.onFoot) { p.fps = !p.fps; game.survival?.toast?.(p.fps ? 'Birinci şahıs (V)' : 'Üçüncü şahıs (V)'); }
+    if (e.code === 'KeyV' && !p.onFoot) game.cabin?.toggle(game);
+    else if (e.code === 'KeyV') { p.fps = !p.fps; game.survival?.toast?.(p.fps ? 'Birinci şahıs (V)' : 'Üçüncü şahıs (V)'); }
   });
   canvas.addEventListener('mousedown', e => {
     if (!p.onFoot) return;
@@ -154,7 +155,7 @@ function toggleVehicle(game) {
     p.onFoot = false; p.aiming = false;
     p.model.visible = false;
     game.focus = v.body;
-    quietUnlock(window.game);
+    if (!p.cockpit) quietUnlock(window.game);
     game.events.emit('enterVehicle', {});
   }
 }

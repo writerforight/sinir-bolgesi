@@ -17,10 +17,10 @@ export function init(game) {
     transparent: true, depthWrite: false,
     uniforms: {
       uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uBox: { value: BOX }, uWind: { value: new THREE.Vector3() },
-      uDensity: { value: 0.5 }, uFall: { value: 1.2 }, uPx: { value: 1 }, uColor: { value: new THREE.Color('#ffffff') },
+      uDensity: { value: 0.5 }, uFall: { value: 1.2 }, uPx: { value: 1 }, uNear: { value: 0.4 }, uColor: { value: new THREE.Color('#ffffff') },
     },
     vertexShader: /* glsl */`
-      attribute vec4 seed; uniform float uTime, uDensity, uFall, uPx; uniform vec3 uCam, uBox, uWind;
+      attribute vec4 seed; uniform float uTime, uDensity, uFall, uPx, uNear; uniform vec3 uCam, uBox, uWind;
       varying float vA;
       void main(){
         // flakes beyond the current density are parked far away
@@ -36,7 +36,7 @@ export function init(game) {
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         float d = -mv.z;
         gl_PointSize = clamp((0.08 + seed.y * 0.08) * uPx / max(d, 0.5), 1.0, 9.0);
-        vA = smoothstep(0.4, 2.5, d) * (1.0 - smoothstep(18.0, 34.0, d));           // fade very close and far
+        vA = smoothstep(uNear, uNear + 2.1, d) * (1.0 - smoothstep(18.0, 34.0, d));           // fade very close and far
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */`
@@ -59,6 +59,7 @@ export function update(game, dt) {
   if (!S) return;
   const u = S.mat.uniforms, w = game.weather || {};
   u.uTime.value = game.time;
+  u.uNear.value = game.player?.cockpit && !game.player.onFoot ? 1.5 : 0.4;   // no flakes inside the cab
   u.uCam.value.copy(game.camera.position);
   const wind = w.wind || { x: 1, z: 0.5 };
   u.uWind.value.set(wind.x * 0.35, 0, wind.z * 0.35);
