@@ -28,10 +28,9 @@ export function init(game) {
         return o.phase === 'return' ? o.origin : o.target;
       } },
       { color: '#ff5a43', label: 'ARAÇ', get: () => game.player?.onFoot ? game.vehicle.body.position : null },
-      { color: '#ffd77a', label: 'YAKIT', get: () => {
-        const s = game.survival; if (!s) return null;
-        const p = from(game); let best = null, bd = 140;
-        for (const c of s.cans) if (!c.taken) { const d = c.mesh.position.distanceTo(p); if (d < bd) { bd = d; best = c.mesh.position; } }
+      { color: '#ffd77a', label: 'BENZİN', get: () => {          // nearest station: close by, or whenever the tank runs low
+        const p = from(game); let best = null, bd = (game.survival?.fuel ?? 100) < 40 ? 1e9 : 140;
+        for (const c of game.world.stations) { const d = Math.hypot(c.x - p.x, c.z - p.z); if (d < bd) { bd = d; best = c; } }
         return best;
       } },
     ],

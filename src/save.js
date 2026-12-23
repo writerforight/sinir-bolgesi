@@ -38,7 +38,7 @@ export function snapshot(game) {
   return {
     t: game.time,
     vehicle: { kind: v.kind, tint: v.tint, p: b.position.toArray(), q: b.quaternion.toArray() },
-    survival: game.survival && { fuel: game.survival.fuel, health: game.survival.health, warmth: game.survival.warmth, cans: game.survival.cans.map(c => c.taken ? 1 : 0) },
+    survival: game.survival && { fuel: game.survival.fuel, health: game.survival.health, warmth: game.survival.warmth },
     world: game.sim?.save(),
     inventory: game.inventory,
     player: game.player && { health: game.player.health, ammo: game.player.ammo, reserve: game.player.reserve },
@@ -62,10 +62,12 @@ export function restore(game, d) {
   const s = game.survival;
   if (s && d.survival) {
     Object.assign(s, { fuel: d.survival.fuel, health: d.survival.health, warmth: d.survival.warmth });
-    d.survival.cans?.forEach((taken, i) => { const c = s.cans[i]; if (c && taken) { c.taken = true; c.mesh.visible = false; } });
   }
-  if (d.inventory) Object.assign(game.inventory, d.inventory);
+  if (d.inventory) {
+    Object.assign(game.inventory, d.inventory);
+    if (d.inventory.fuelTaken === undefined) game.inventory.fuel = Math.min(20, (d.inventory.fuel || 0) * 20);   // older saves counted full cans
+  }
   if (game.player && d.player) Object.assign(game.player, d.player);
-  if (d.objective && game.objective) game.events.emit('restoreObjective', { phase: d.objective, index: d.objectiveIndex, meatAtStart: d.objectiveMeatAtStart, fuelAtStart: d.objectiveFuelAtStart });
+  if (d.objective && game.objective) game.events.emit('restoreObjective', { phase: d.objective, index: d.objectiveIndex, meatAtStart: d.objectiveMeatAtStart, fuelAtStart: d.inventory?.fuelTaken === undefined ? 0 : d.objectiveFuelAtStart });
   game.survival?.toast?.('Kayıt yüklendi');
 }

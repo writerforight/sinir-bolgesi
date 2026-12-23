@@ -31,7 +31,7 @@ export async function init(game) {
   // stranded survivors at the far cabins
   const far = [...game.world.cabins].sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z)).slice(0, 3);
   far.forEach((c, i) => {
-    const p = new THREE.Vector3(c.x - 5, 0, c.z - 4);   // away from the fuel cans by the door
+    const p = new THREE.Vector3(c.x - 5, 0, c.z - 4);
     p.y = game.world.heightAt(p.x, p.z);
     addNpc(game, make(i), p, { role: 'stranded', name: ['Mira', 'Kerem', 'Aleks'][i] });
   });

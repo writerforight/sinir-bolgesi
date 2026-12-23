@@ -32,7 +32,7 @@ Kurallar: başka ajanın dosyasını yeniden yazma; ihtiyaç varsa durum.js'e g�
 - `game.focus`: kameranın takip ettiği Object3D (araç gövdesi ya da oyuncu).
 - `game.wildlife.targets` (wildlife.js, ChatGPT): dizi `{ center: Vector3 (dünya, her karede güncel), radius: number, alive: bool, onHit(damage, point, dir) }`.
   player.js ateşte ışını bu kürelere karşı test eder, en yakına `onHit` çağırır ve `events.emit('shot', {origin, dir, hit: bool, point})` yayınlar.
-- `game.inventory`: `{ meat:0, hide:0, fuel:0, ... }` — toplanabilir kaynaklar; HUD gösterir.
+- `game.inventory`: `{ meat:0, hide:0, fuel:0 (litre), ... }` — toplanabilir kaynaklar; HUD gösterir.
 - Ek olaylar: `shot`, `enterVehicle`, `exitVehicle`, `step` {running} (yaya adım sesi için).
 
 ## Çalışma düzeni
@@ -42,7 +42,7 @@ Her ajan görevini bitirince: `node --check` + `git add <kendi dosyaları> durum
 - `game.survival`: `fuel`, `health`, `warmth` (0..100), `toast(metin)` → ekranda kısa bildirim (herkes kullanabilir).
 - `game.vehicle.enginePower` (0..1) yakıt/hasara göre motor gücü. `game.player.coldSlow` yürüme çarpanı.
 - `game.weather.timeOfDay`: 0 = gece yarısı, 0.25 = gün doğumu, 0.5 = öğle, 0.75 = gün batımı.
-- Olaylar: `pickup` {kind}, `refuel`.
+- Olaylar: `refuel` (benzin için en alttaki bölüme bak).
 
 ## Oyuncu sağlığı (player.js, Claude)
 - `game.player.health` (0..100), `game.player.damage(miktar, kaynak)` — yalnızca yayayken etkili. Sıfırda 3 sn karartı, sonra araçta uyanır (sağlık 60, etin yarısı kaybolur).
@@ -67,3 +67,10 @@ Güncel modül sırası: `world → landmarks → weather → vehicle → player
 - **Birinci şahıs silah** `viewmodel.js` + `viewpose.js`: ayrı sahne, sabit 50° mercek; nişan pozu gez–arpacık noktalarından hesaplanır, elle ayar yok. **Üçüncü şahıs** `posefix.js`: kemik düzeltmesi yalnız `PoseLayer.begin()` sonrası yapılır; kemiğe her karede çarpmak gövdeyi döndürür.
 - `zombievoice.js` ses üretici → `voiceworker.js` (ayrı iş parçacığı) → `zombieaudio.js` (yön, uzaklık, en çok 9 ses).
 - **Testler:** `node tools/test.mjs [süzgeç]` (sunucu açık olmalı). Bu alanlara dokunan değişiklikten sonra çalıştır.
+
+## Benzin, istasyonlar, hurdalar (2026-12-23, Claude)
+- `sim/fuel.js` (saf JS): benzin litreyle taşınan, korunan bir büyüklük. `Tank`, `FieldTank` (başka yerdeki sayıya bakan depo; araçlarda yüzde), `Pump`; tek işlem `transfer(from, to, rate, dt)`. **Yeni benzin kaynağı = `tank` ve `gap(p)` özelliği olan bir `SimEntity`**, `fuelling.js` onu kendiliğinden görür.
+- `game.inventory.fuel` artık bidon sayısı değil, bidondaki **litre** (0..20). `inventory.fuelTaken` arabalardan çekilen toplam (hurda seferi bunu kullanır). `survival.fuel` hâlâ yüzde; litre karşılığı `carspecs.js` içindeki `tank`.
+- `world.stations`: yeri `world.js` seçer ve zemini düzler, binayı `station.js` kurar (`game.station.pumps`). `wrecks.js` + `wreckbody.js`: tohumdan üretilen hurdalar (paslı, kara gömülü, yanmış, devrilmiş), gövde yalnız yaklaşınca kurulur.
+- E/Q basılıyken `game.interactHandled` her karede yenilenir; E dinleyen modüller buna bakmalı. Olaylar: `fuelflow` {kind, level}, `refuel` {litres}.
+- `lab/gorsel-yon.html`: görsel yön ve motor sesi taslakları. `lab/gorsel/parcalar.js` içindeki her parça tek, köşe renkli geometri verir; seçilen doğrudan oyuna taşınabilir. **Henüz oyunda değil.**

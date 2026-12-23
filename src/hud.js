@@ -24,7 +24,7 @@ export function init(game) {
 
   let phase = 'outbound', index = 0, lastInteract = false, hintUntil = 0;
   let meatAtStart = game.inventory?.meat || 0;
-  let fuelAtStart = game.inventory?.fuel || 0;
+  let fuelAtStart = game.inventory?.fuelTaken || 0;
   let companionsAtStart = game.npcs?.companions?.length || 0;
   let nightStarted = false, nightFailed = false;
   const getCamp = () => game.world.camp?.position || origin;
@@ -57,7 +57,7 @@ export function init(game) {
   game.events.on('restoreObjective', e => {
     index = clampIndex(e?.index); phase = e?.phase || 'outbound';
     meatAtStart = Number.isFinite(e?.meatAtStart) ? e.meatAtStart : (game.inventory?.meat || 0);
-    fuelAtStart = Number.isFinite(e?.fuelAtStart) ? e.fuelAtStart : (game.inventory?.fuel || 0);
+    fuelAtStart = Number.isFinite(e?.fuelAtStart) ? e.fuelAtStart : (game.inventory?.fuelTaken || 0);
     companionsAtStart = Number.isFinite(e?.companionsAtStart) ? e.companionsAtStart : (game.npcs?.companions?.length || 0);
     nightStarted = Boolean(e?.nightStarted); nightFailed = Boolean(e?.nightFailed);
     syncObjective();
@@ -75,7 +75,7 @@ export function init(game) {
   }
   function targetHint(g, distance) {
     if (index === 0) return 'Telsiz direğine yaklaş ve E ile kaydı al.';
-    if (index === 1) return 'Hurda aracın yanına git; arama için E’ye bas.';
+    if (index === 1) return 'Hurdadan bidonuna benzin çek (E basılı), sonra E ile kaydet.';
     if (index === 2) return (g.inventory?.meat || 0) <= meatAtStart ? 'Kule çevresindeki geyiklerden birini avla; karkasa E ile yaklaş.' : 'Et bulundu. Kulede E ile avı kaydet.';
     if (index === 3) return 'Buzun üstünden karşı kıyıya geç ve E’ye bas.';
     if (index === 4) return (g.weather?.daylight ?? 1) > 0.23 ? 'Gece olunca uzak kulübeye git; hava kararırken kampta bekle.' : 'Gece kulübesine ulaş ve E ile işareti bırak.';
@@ -88,11 +88,10 @@ export function init(game) {
   }
   function reward(g, completedIndex) {
     if (g.player) g.player.reserve = Math.min(60, (g.player.reserve || 0) + 2);
-    if (g.survival) g.survival.fuel = Math.min(100, g.survival.fuel + 12);
-    const items = ['harita notu', 'yakıt ve mermi', 'av kaydı', 'buz geçiş notu', 'kurt bölgesi haritası', 'kurtarılan yol arkadaşı', 'mermi ikmali'];
+    const items = ['harita notu', 'hurdalık notu', 'av kaydı', 'buz geçiş notu', 'kurt bölgesi haritası', 'kurtarılan yol arkadaşı', 'mermi ikmali'];
     if (completedIndex === 6) for (const weapon of Object.values(g.weapons?.state || {})) weapon.reserve = (weapon.reserve || 0) + 15;
     g.events.emit('objective', { phase: 'reward', index: completedIndex, name: NAMES[completedIndex], reward: items[completedIndex] });
-    g.survival?.toast?.(`Sefer ödülü: ${items[completedIndex]} · +12 yakıt · +2 mermi`);
+    g.survival?.toast?.(`Sefer ödülü: ${items[completedIndex]} · +2 mermi`);
   }
   function update(g, dt) {
     const v = g.vehicle;
@@ -124,13 +123,12 @@ export function init(game) {
     const speed = onFoot ? (g.player.moving ? (g.player.running ? 23 : 12) : 0) : Math.round(Math.abs(v.speed || 0) * 3.6);
     panel.querySelector('.drive').innerHTML = `${speed} <em>${onFoot ? 'YAYA' : 'km/sa'}</em>`;
     const carcass = (g.wildlife?.animals || []).some(a => a.state === 'dead' && !a.harvested && a.position.distanceTo(p) < 3.5);
-    const fuelCan = (g.survival?.cans || []).some(c => !c.taken && c.mesh.position.distanceTo(p) < 2.8);
-    const canRefuel = onFoot && (g.inventory?.fuel || 0) > 0 && p.distanceTo(v.body.position) < 3.5 && (g.survival?.fuel ?? 100) < 99;
+    const fuelTip = g.fuelling?.tip;
     const interact = g.input.down('KeyE');
     const eFree = g.interactHandled !== g.time && g.time - (g.interactHandled ?? -Infinity) > 0.08;
-    if (interact && !lastInteract && eFree && !carcass && !fuelCan && !canRefuel && phase !== 'done') {
+    if (interact && !lastInteract && eFree && !carcass && phase !== 'done') {
       if (phase === 'outbound' && d < 12) {
-        if (index === 1 && (!onFoot || (g.inventory?.fuel || 0) <= fuelAtStart)) showHint(!onFoot ? 'Araçtan F ile in ve hurda çevresinde yakıt bidonu ara.' : 'Yakıt bidonunu E ile al; sonra hurdayı incele.');
+        if (index === 1 && (!onFoot || ((g.inventory?.fuelTaken || 0) <= fuelAtStart && (g.inventory?.fuel || 0) < 19))) showHint(!onFoot ? 'Araçtan F ile in, bidonunla hurdanın yanına git.' : 'E’yi basılı tut: hurdadan bidona benzin çek.');
         else if (index === 2 && (g.inventory?.meat || 0) <= meatAtStart) showHint(targetHint(g, d));
         else if (index === 4 && (g.weather?.daylight ?? 1) > 0.23) showHint(targetHint(g, d));
         else {
@@ -144,7 +142,7 @@ export function init(game) {
         reward(g, finished);
         index++; phase = index >= NAMES.length ? 'done' : 'outbound';
         meatAtStart = g.inventory?.meat || 0;
-        fuelAtStart = g.inventory?.fuel || 0;
+        fuelAtStart = g.inventory?.fuelTaken || 0;
         companionsAtStart = g.npcs?.companions?.length || 0;
         nightStarted = false; nightFailed = false;
         syncObjective();
@@ -158,7 +156,7 @@ export function init(game) {
     if (game.time > hintUntil) {
       const description = phase === 'return' ? `Kampa ${Math.round(home)} m · kaydı teslim et.` : phase === 'done' ? 'Sefer zinciri tamamlandı · bölgede serbest keşfet.' : `${Math.round(d)} m · ${targetHint(g, d)}`;
       panel.querySelector('span').textContent = description;
-      panel.querySelector('small').textContent = carcass ? 'E: karkası topla' : fuelCan ? 'E: yakıt bidonunu al' : canRefuel ? 'E: depoyu +35 doldur' : (phase === 'return' ? 'E: sefer ödülünü al' : phase === 'done' ? 'F: araçtan in · TAB: harita' : 'E: hedefi kaydet');
+      panel.querySelector('small').textContent = carcass ? 'E: karkası topla' : fuelTip ? fuelTip : (phase === 'return' ? 'E: sefer ödülünü al' : phase === 'done' ? 'F: araçtan in · TAB: harita' : 'E: hedefi kaydet');
       const weather = g.weather || {};
       const hour = Number.isFinite(weather.hour) ? String(Math.floor(weather.hour)).padStart(2, '0') + ':00' : '';
       panel.querySelector('.meta').textContent = hour + ' · ' + (weather.storm > .6 ? 'KAR FIRTINASI' : weather.snow > .65 ? 'YOĞUN KAR' : 'KARLI') + ' · ET ' + (g.inventory?.meat || 0) + ' · POST ' + (g.inventory?.hide || 0);

@@ -103,12 +103,17 @@ export function init(game) {
     return { d: best, i: bi };
   }
   const onRoad = (x, z) => roadNear(x, z).d < 2.6;
+  const cabinSpots = [[38, -30], [-120, 85], [150, 140], [-60, -170], [210, -60]];
+  const stations = findStations(roadPts, cabinSpots);
+  const padOf = (x, z) => stations.find(p => Math.hypot(x - p.x, z - p.z) < 19);
 
   // ---------- terrain: one height grid for the whole map, meshes built per chunk near the camera ----------
   const N1 = SEG + 1, H = new Float32Array(N1 * N1);
   for (let iz = 0; iz < N1; iz++) for (let ix = 0; ix < N1; ix++) {
     const x = -SIZE / 2 + ix * (SIZE / SEG), z = -SIZE / 2 + iz * (SIZE / SEG);
     let h = heightRaw(x, z);
+    const pad = padOf(x, z);                              // filling stations stand on level ground
+    if (pad) h = pad.y + (h - pad.y) * THREE.MathUtils.smoothstep(Math.hypot(x - pad.x, z - pad.z), 13, 19);
     const r = roadNear(x, z);
     if (r.i >= 0 && r.d < 9) h = h + (roadPts[r.i].y - 0.15 - h) * (1 - THREE.MathUtils.smoothstep(r.d, 3.5, 9));   // road bed
     H[iz * N1 + ix] = h;
@@ -293,6 +298,8 @@ export function init(game) {
     veg.push({ kind, x, y, z, s, rot: rand() * 6.28, lean: kind === 'deadPine' ? (rand() - 0.5) * 0.2 : (rand() - 0.5) * 0.04 });
     if (kind !== 'snowBush') trees.push({ x, z, y, r: (kind === 'pineTall' ? 0.35 : kind === 'birch' ? 0.22 : 0.42) * s });
   }
+  const offPad = t => !stations.some(p => Math.hypot(t.x - p.x, t.z - p.z) < 15.5);
+  for (const a of [veg, trees]) a.splice(0, a.length, ...a.filter(offPad));
   // bucket vegetation by chunk
   const vegByChunk = new Map();
   const chunkKey = (x, z) => `${Math.floor((x + SIZE / 2) / CSIZE)},${Math.floor((z + SIZE / 2) / CSIZE)}`;
@@ -363,7 +370,8 @@ export function init(game) {
   for (let i = 0; i < 220 * AREA; i++) {
     const x = (rand() - 0.5) * SIZE * 0.9, z = (rand() - 0.5) * SIZE * 0.9;
     if (Math.hypot(x, z) < 25 || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r || roadNear(x, z).d < 5) continue;
-    rocks.push({ x, z, y: heightAt(x, z), s: 0.5 + rand() * rand() * 3.2, rot: rand() * 6.28 });
+    const rock = { x, z, y: heightAt(x, z), s: 0.5 + rand() * rand() * 3.2, rot: rand() * 6.28 };
+    if (offPad(rock)) rocks.push(rock);
   }
   const rockMesh = new THREE.InstancedMesh(rockGeo, new THREE.MeshStandardMaterial({ color: '#80858b', flatShading: true, roughness: 1 }), rocks.length);
   rocks.forEach((r, i) => {
@@ -377,7 +385,6 @@ export function init(game) {
 
   // ---------- a few abandoned cabins ----------
   const cabins = [];
-  const cabinSpots = [[38, -30], [-120, 85], [150, 140], [-60, -170], [210, -60]];
   for (const [x, z] of cabinSpots) {
     const cab = makeCabin();
     const y = Math.min(heightAt(x - 3, z - 3), heightAt(x + 3, z + 3), heightAt(x - 3, z + 3), heightAt(x + 3, z - 3));
@@ -411,7 +418,7 @@ export function init(game) {
     return out;
   }
 
-  game.world = { sky, streamChunks, chunks, road: { points: roadPts, onRoad, near: roadNear }, onRoad, size: SIZE, lake: LAKE, onIce, addCollider, removeCollider, heightAt, normalAt, trees, cabins, collidersNear, sun, hemi, terrain, fbm, vnoise };
+  game.world = { stations, sky, streamChunks, chunks, road: { points: roadPts, onRoad, near: roadNear }, onRoad, size: SIZE, lake: LAKE, onIce, addCollider, removeCollider, heightAt, normalAt, trees, cabins, collidersNear, sun, hemi, terrain, fbm, vnoise };
 }
 
 export function update(game) {
@@ -427,6 +434,22 @@ export function update(game) {
   else w.sun.position.set(tgt.x + 60, tgt.y + 90, tgt.z + 40);
   w.sky.position.copy(game.camera.position);
   w.sun.target.position.copy(tgt);
+}
+
+// Two filling stations beside the road, far apart, where the ground is flattest and nothing else stands.
+// z axis of a station (yaw) points at the road.
+function findStations(pts, cabins) {
+  const keep = [[0, 0, 60], [95, 70, 34], [-150, -40, 34], [LAKE.x, LAKE.z, LAKE.r * 1.6 + 16], ...cabins.map(([x, z]) => [x, z, 40])], all = [];
+  for (let i = 0; i < pts.length; i += 2) for (const side of [-1, 1]) {
+    const a = pts[i], b = pts[(i + 1) % pts.length], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l * side, nz = (b.x - a.x) / l * side;
+    const x = a.x + nx * 14, z = a.z + nz * 14, y = a.y - 0.15;
+    if (keep.some(([kx, kz, r]) => Math.hypot(x - kx, z - kz) < r) || pts.some(p => Math.hypot(p.x - x, p.z - z) < 12.5)) continue;
+    let bump = 0; for (let k = 0; k < 12; k++) for (const r of [8, 16]) bump = Math.max(bump, Math.abs(heightRaw(x + Math.cos(k * 0.5236) * r, z + Math.sin(k * 0.5236) * r) - y));
+    all.push({ x, z, y, yaw: Math.atan2(-nx, -nz), bump });
+  }
+  all.sort((a, b) => a.bump - b.bump);
+  const first = all[0], second = all.find(p => Math.hypot(p.x - first.x, p.z - first.z) > 170);
+  return [first, second].filter(Boolean);
 }
 
 function buildDeadTree() {
@@ -505,7 +528,7 @@ function mergeCones(layers) {
   return out;
 }
 
-function makeCabin() {
+export function makeCabin() {
   const g = new THREE.Group();
   const wood = new THREE.MeshStandardMaterial({ color: '#6b4a35', flatShading: true });
   const woodDark = new THREE.MeshStandardMaterial({ color: '#4c3426', flatShading: true });

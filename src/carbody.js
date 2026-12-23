@@ -93,3 +93,19 @@ function cutOutWheels(geo) {
   }
   geo.setIndex(keep);
 }
+
+const _n = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _q = new THREE.Quaternion();
+// standing pose on the slope
+export function pose(w, c, s, pos, quat) {
+  pos.set(c.x, w.heightAt(c.x, c.z) + s.H, c.z);
+  w.normalAt(c.x, c.z, _n);
+  quat.setFromUnitVectors(_up, _n).multiply(_q.setFromAxisAngle(_up, c.yaw));
+  pos.addScaledVector(_n, s.H * (1 - _n.y));
+}
+// a car is solid as a row of circles along its length
+export function carColliders(w, c, s) {
+  const r = s.half.x, n = Math.max(2, Math.ceil(s.l / (r * 1.6))), out = [];
+  for (let i = 0; i < n; i++) { const k = (i / (n - 1) * 2 - 1) * (s.half.z - r); out.push(w.addCollider({ x: c.x + Math.sin(c.yaw) * k, z: c.z + Math.cos(c.yaw) * k, y: w.heightAt(c.x, c.z), r, rock: true, car: true })); }
+  return out;
+}
+export const parts = () => lib;

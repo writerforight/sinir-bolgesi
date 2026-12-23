@@ -1,0 +1,89 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><base href="/"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sınır Bölgesi · görsel yön taslakları</title>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<style>
+:root{--ac:#ffb454;--ln:#ffffff1c;--mut:#9fadbb}*{box-sizing:border-box}
+body{margin:0;background:#0b1015;color:#e8eef6;font:15px/1.4 system-ui;padding-bottom:76px}
+#stage{position:sticky;top:0;z-index:5;background:#000;display:grid;place-items:center}
+#stage canvas{display:block;width:min(100%,calc(56vh*2.39));aspect-ratio:2.39}
+#shots{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:6px;flex-wrap:wrap}
+#shots button{background:#000a;border:1px solid #ffffff38;color:#fff;border-radius:99px;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer}
+main{max-width:1180px;margin:0 auto;padding:22px 18px}
+h2{font-size:17px;margin:26px 0 4px}h2:first-child{margin-top:0}p{margin:0 0 12px;color:var(--mut);max-width:70ch}
+.row{display:grid;gap:10px;grid-template-columns:repeat(5,1fr)}.row.film{grid-template-columns:repeat(4,1fr)}
+.card{position:relative;overflow:hidden;display:flex;flex-direction:column;padding:0;background:#141c25;border:1px solid var(--ln);border-radius:9px;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.card canvas,.card .ph{width:100%;height:auto;display:block;background:#1d2732}.card .ph{aspect-ratio:var(--r)}
+.card b{padding:9px 12px 0;font-size:14px}.card small{padding:2px 12px 11px;color:var(--mut);font-size:13px}
+.card.on,#shots .on{border-color:var(--ac)}.card.on{box-shadow:0 0 0 1px var(--ac)}.card.on b,#shots .on{color:var(--ac)}
+button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}.card i{position:absolute;left:0;bottom:0;height:3px;width:0;background:var(--ac)}
+.row.ses{grid-template-columns:repeat(4,1fr)}
+#bar{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;gap:14px;align-items:center;justify-content:center;padding:12px 18px;background:#111922;border-top:1px solid var(--ln)}
+#bar output{font-size:14px}#bar button{background:var(--ac);border:0;border-radius:7px;padding:9px 16px;font:600 14px system-ui;cursor:pointer;white-space:nowrap}
+@media(max-width:820px){.row,.row.film,.row.ses{grid-template-columns:repeat(2,1fr)}#stage canvas{width:100%}#bar output{font-size:12px}}
+</style></head><body>
+<div id="stage"><canvas></canvas><div id="shots"></div></div>
+<main></main>
+<div id="bar"><output></output><button>Seçimi kopyala</button></div>
+<script type="module">
+import { makeScene, ISIK, KADRAJ, TAS, AGAC, EV, KULE } from './lab/gorsel/sahne.js';
+import { OPTIONS, T, render } from './lab/motor-sesleri.js';
+const FILM = [
+  { ad: 'A · Beyaz sessizlik', not: 'Kar her şeyi siliyor. Boş kadrajda yapayalnız bir ev, sisin içinde yabancı bir kule. Korku boşluktan geliyor.', s: { isik: 1, tas: 1, agac: 4, ev: 1, kule: 4, motor: 7, mekan: 2 } },
+  { ad: 'B · Mavi saat', not: 'Güneş yeni battı. Dünya mavi ve soğuk, tek sıcak şey pencereler. Oyuncu hep ışığa gitmek istiyor.', s: { isik: 2, tas: 2, agac: 1, ev: 2, kule: 1, motor: 4, mekan: 1 } },
+  { ad: 'C · Kızıl ufuk', not: 'Alçak güneş tam karşıda. Uzun gölgeler, çökmüş çiftlik, paslı kule. Western gibi, son yolculuk havası.', s: { isik: 3, tas: 3, agac: 2, ev: 3, kule: 2, motor: 1, mekan: 1 } },
+  { ad: 'D · Fener ışığı', not: 'Zifiri gece. Dünya farın aydınlattığı kadar. Beton blok, kara ağaçlar, gökyüzünü dinleyen çanak.', s: { isik: 4, tas: 4, agac: 3, ev: 4, kule: 3, motor: 5, mekan: 1 } },
+];
+const MEKAN = [['Kuru', 'yalnızca motor'], ['Vadi yankısı', 'dağdan dönen geç yankı'], ['Karın yuttuğu', 'tizler emilmiş, yakın ve boğuk'], ['Kabin içi', 'sacın arkasından, gövde titreşimiyle']];
+const SETS = [['isik', 'Işık ve hava', ISIK], ['ev', 'Evler', EV], ['agac', 'Ağaçlar', AGAC], ['kule', 'Kuleler', KULE], ['tas', 'Taşlar', TAS]];
+const main = document.querySelector('main'), $ = (h, p = main) => { p.insertAdjacentHTML('beforeend', h); return p.lastElementChild; };
+const pick = {}, cards = {}, films = [], out = document.querySelector('output');
+const G = await makeScene(document.querySelector('#stage canvas'));
+const NAMES = { isik: ['Işık', ISIK], ev: ['Ev', EV], agac: ['Ağaç', AGAC], kule: ['Kule', KULE], tas: ['Taş', TAS], motor: ['Motor', OPTIONS.map(o => [o.name])], mekan: ['Ses mekânı', MEKAN] };
+function choose(o) {
+  Object.assign(pick, o); const { motor, mekan, ...v } = pick; G.apply(v);
+  for (const [k, l] of Object.entries(cards)) l.forEach((c, i) => c.classList.toggle('on', pick[k] === i));
+  let f = -1; FILM.forEach((x, i) => { const y = Object.entries(x.s).every(([k, n]) => pick[k] === n); films[i]?.classList.toggle('on', y); if (y) f = i; });
+  out.textContent = f >= 0 ? FILM[f].ad + ' (olduğu gibi)' : Object.entries(NAMES).map(([k, [n, l]]) => `${n}: ${l[pick[k]][0]}`).join(' · ');
+  history.replaceState(null, '', location.pathname + '#' + Object.keys(NAMES).map(k => pick[k]).join(''));
+}
+const shots = document.querySelector('#shots'); KADRAJ.forEach(([n], i) => { const b = $(`<button>${n}</button>`, shots); b.onclick = () => { G.shot(i); [...shots.children].forEach((c, j) => c.classList.toggle('on', i === j)); }; }); shots.children[0].classList.add('on');
+$('<h2>Dört film</h2>'); $('<p>Her biri ışığı, taşı, ağacı, evi, kuleyi ve motor sesini birlikte değiştirir. Üstteki sahne canlıdır, kadrajı oradan seç.</p>');
+const fr = $('<div class="row film"></div>'); FILM.forEach((f, i) => { const c = films[i] = $(`<button class="card"><span class="ph" style="--r:2.39"></span><b>${f.ad}</b><small>${f.not}</small></button>`, fr); c.onclick = () => choose(f.s); });
+$('<h2 style="margin-top:34px">Ya da kendin karıştır</h2>'); $('<p>Bir filmi seç, sonra beğenmediğin parçayı buradan değiştir. Her sıranın ilki oyunun şimdiki hali.</p>');
+for (const [k, t, L] of SETS) { $(`<h2>${t}</h2>`); const r = $('<div class="row"></div>'); cards[k] = L.map(([n, d], i) => { const c = $(`<button class="card"><span class="ph" style="--r:1.6"></span><b>${n}</b><small>${d}</small></button>`, r); c.onclick = () => choose({ [k]: i }); return c; }); }
+$('<h2>Motor sesi</h2>'); $('<p>Tıkla, dinle; bir daha tıklayınca susar. Hepsi aynı 15 saniyelik sürüş, ses yükseklikleri eşit.</p>');
+let r = $('<div class="row ses"></div>'); cards.motor = OPTIONS.map((o, i) => { const c = $(`<button class="card"><b>${o.name}</b><small>${o.note}</small><i></i></button>`, r); c.onclick = () => { const same = cur?.i === i; choose({ motor: i }); same ? stop() : play(); }; return c; });
+$('<h2>Motor nerede duyuluyor</h2>'); r = $('<div class="row ses"></div>'); cards.mekan = MEKAN.map(([n, d], i) => { const c = $(`<button class="card"><b>${n}</b><small>${d}</small></button>`, r); c.onclick = () => { choose({ mekan: i }); play(); }; return c; });
+
+// ---------- sound: same engine, heard in four places ----------
+let ctx, cur = null; const cache = new Map();
+function stop() { if (!cur) return; cur.src.onended = null; try { cur.src.stop(); } catch {} cards.motor[cur.i].querySelector('i').style.width = 0; cur = null; }
+async function buffer(i, m) {
+  const key = i + '/' + m; if (cache.has(key)) return cache.get(key);
+  const sr = 48000, o = OPTIONS[i], { out } = render(o, sr), off = new OfflineAudioContext(2, out.length, sr), b = off.createBuffer(1, out.length, sr); b.copyToChannel(out, 0); const s = off.createBufferSource(); s.buffer = b; let n = s;
+  const F = (type, f, g = 0, q = 0.7) => { const k = off.createBiquadFilter(); k.type = type; k.frequency.value = f; k.gain.value = g; k.Q.value = q; n.connect(k); n = k; };
+  for (const [t, f, g, q] of o.eq) F(t, f, g, q);
+  if (m === 2) { F('lowpass', 1500); F('highshelf', 700, -9); F('lowshelf', 120, 3); }
+  if (m === 3) { F('lowpass', 620); F('peaking', 92, 7, 1.6); F('peaking', 188, 4, 2); }
+  if (m === 1) { const L = Math.floor(sr * 3.2), ir = off.createBuffer(2, L, sr); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let y = 0; for (let k = 0; k < L; k++) { const t = k / sr; y += ((Math.random() * 2 - 1) - y) * Math.max(0.05, 0.3 - t * 0.09); d[k] = t < 0.09 ? 0 : y * 0.05 * Math.exp(-t * 1.7); } for (const [t, g] of [[0.31, 0.5], [0.58, 0.34], [0.97, 0.22], [1.55, 0.12]]) for (let k = 0; k < 900; k++) d[Math.floor((t + c * 0.013) * sr) + k] += g * Math.exp(-k / 220) * (Math.random() * 2 - 1) * 0.25; } const cv = off.createConvolver(), w = off.createGain(); cv.normalize = true; cv.buffer = ir; w.gain.value = 1.5; n.connect(cv); cv.connect(w); w.connect(off.destination); }
+  n.connect(off.destination); s.start(); const res = await off.startRendering(); let e = 0; for (let c = 0; c < 2; c++) for (const x of res.getChannelData(c)) e += x * x; const k = 0.16 / Math.sqrt(e / res.length / 2); for (let c = 0; c < 2; c++) { const d = res.getChannelData(c); for (let j = 0; j < d.length; j++) d[j] = Math.tanh(d[j] * k); }
+  cache.set(key, res); return res;
+}
+async function play() {
+  stop(); ctx ||= new AudioContext(); ctx.resume(); const i = pick.motor, me = cur = { i, src: ctx.createBufferSource() }; await new Promise(q => setTimeout(q, 20)); const b = await buffer(i, pick.mekan); if (cur !== me) return;
+  me.src.buffer = b; me.src.connect(ctx.destination); me.src.onended = stop; me.src.start(); const t0 = ctx.currentTime; (function bar() { if (cur !== me) return; cards.motor[i].querySelector('i').style.width = Math.min(100, (ctx.currentTime - t0) / T * 100) + '%'; requestAnimationFrame(bar); })();
+}
+const copy = document.querySelector('#bar button'); copy.onclick = async () => { try { await navigator.clipboard.writeText(out.textContent); copy.textContent = 'Kopyalandı'; } catch { const s = getSelection(), q = document.createRange(); q.selectNodeContents(out); s.removeAllRanges(); s.addRange(q); copy.textContent = 'Seçildi, Ctrl+C'; } setTimeout(() => { copy.textContent = 'Seçimi kopyala'; }, 1600); };
+
+// ---------- thumbnails first (one per frame), then the live stage ----------
+const face = (c, cv) => c.querySelector('.ph').replaceWith(cv), rest = () => new Promise(q => setTimeout(q, 0));
+const el = document.querySelector('#stage canvas'), fit = () => { const w = Math.min(1440, Math.round(el.clientWidth * Math.min(devicePixelRatio, 1.25))); if (w > 10 && w !== fit.w) G.size(fit.w = w, Math.round(w / 2.39)); };
+const code = location.hash.slice(1), first = /^\d{7}$/.test(code) ? Object.fromEntries(Object.entries(NAMES).map(([k, [, l]], i) => [k, Math.min(l.length - 1, +code[i])])) : FILM[1].s;
+fit(); choose(first); G.frame(0, 0);
+for (let i = 0; i < 4; i++) { const { motor, mekan, ...v } = FILM[i].s; G.apply(v); face(films[i], G.still(478, 200)); await rest(); }
+for (let i = 0; i < 5; i++) { const { motor, mekan, isik, ...v } = FILM[1].s; G.apply({ ...v, isik: i }); face(cards.isik[i], G.still(320, 200)); await rest(); }
+choose({}); 
+for (const [k, , L] of SETS.slice(1)) for (let i = 0; i < 5; i++) { face(cards[k][i], G.portrait(L, k, i, 320, 200)); await rest(); }
+addEventListener('resize', fit); let last = 0;
+(function loop(t) { requestAnimationFrame(loop); if (t - last < 32 || document.hidden) return; fit(); G.frame(t / 1000, Math.min(0.05, (t - last) / 1000)); last = t; })(0);
+window.lab = { G, choose, buffer, pick, ready: true };
+</script></body></html>

@@ -14,30 +14,6 @@ export async function init(game) {
   const w = game.world, pts = w.road.points, N = pts.length;
   const T = game.traffic = { parked: [], movers: [], heli: null };
 
-  // --- abandoned / parked vehicles on the verge ---
-  const kinds = ['wreck_sedan', null, null, null, 'wreck_sedan', null, null, 'wreck_sedan', null, null, 'wreck_sedan']   // the usable ones: garage.js;
-  kinds.forEach((kind, k) => {
-    if (!kind) return;
-    const i = Math.floor((k + 0.5) / kinds.length * N + 7) % N;
-    const q = pts[i], qn = pts[(i + 2) % N];
-    const t = _t.set(qn.x - q.x, 0, qn.z - q.z).normalize();
-    const big = ['truck', 'firetruck', 'delivery'].includes(kind);
-    const side = k % 2 ? 1 : -1, off = big ? 6 : 4.6;
-    const x = q.x - t.z * off * side, z = q.z + t.x * off * side;
-    const car = vehicle(kind);
-    car.position.set(x, w.heightAt(x, z) - (kind.startsWith('wreck') ? 0.25 : 0.05), z);
-    car.rotation.y = Math.atan2(-t.x, -t.z) + (kind.startsWith('wreck') ? (Math.random() - 0.5) * 1.2 : (Math.random() - 0.5) * 0.2);
-    car.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    car.userData.static = true;
-    game.scene.add(car);
-    const len = big ? 3.5 : 2;
-    for (const s of big ? [-1, 0, 1] : [0]) {
-      const cx = x + Math.sin(car.rotation.y) * -len * s * 0.8, cz = z + Math.cos(car.rotation.y) * -len * s * 0.8;
-      w.addCollider({ x: cx, z: cz, y: car.position.y, r: big ? 1.8 : 1.6 });
-    }
-    T.parked.push(car);
-  });
-
   // --- two vehicles driving the loop (opposite directions, right-hand lane) ---
   [['suv', 0, 1, 7], ['van', Math.floor(N / 2), -1, 10]].forEach(([kind, start, dir, speed]) => {
     const car = vehicle(kind, { tint: kind === 'suv' ? '#8f9a86' : '#b5aea2' });

@@ -4,8 +4,8 @@ import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const here = new URL('.', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'oyun-testler-')), out = process.env.OUT || dir, only = process.argv[2] || '';
-const pure = ['sim-test', 'silah-test', 'zombi-ses-test', 'motor-ses-test', 'arac-test'].map(n => ({ name: n, args: ['--experimental-default-type=module', here + n + '.mjs'] }));
-const web = [['suru', {}], ['arac', { KINDS: 'pickup,mini,sedan' }], ['arac', { KINDS: 'suv,van,ambulance' }], ['arac', { KINDS: 'truck,delivery,firetruck' }], ['nisan', { MODE: 'fp' }], ['nisan', { MODE: '3p', PART: '0' }], ['nisan', { MODE: '3p', PART: '1' }], ['ses', {}]].map(([f, env], i) => {
+const pure = ['sim-test', 'silah-test', 'zombi-ses-test', 'motor-ses-test', 'arac-test', 'yakit-test'].map(n => ({ name: n, args: ['--experimental-default-type=module', here + n + '.mjs'] }));
+const web = [['suru', {}], ['arac', { KINDS: 'pickup,mini,sedan' }], ['arac', { KINDS: 'suv,van,ambulance' }], ['arac', { KINDS: 'truck,delivery,firetruck' }], ['nisan', { MODE: 'fp' }], ['nisan', { MODE: '3p', PART: '0' }], ['nisan', { MODE: '3p', PART: '1' }], ['ses', {}], ['yakit', {}]].map(([f, env], i) => {
   const js = join(dir, i + '-' + f + '.js'); writeFileSync(js, readFileSync(here + 'tarayici/ortak.js', 'utf8') + readFileSync(here + 'tarayici/' + f + '.js', 'utf8'));
   return { name: f + ' ' + Object.values(env).join(' '), args: [here + 'tarayici.mjs', js, out], env };
 });

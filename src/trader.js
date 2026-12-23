@@ -3,7 +3,6 @@ const TRADES = [
   { id: 'shotgun', label: 'Pompalı fişeği', cost: { hide: 1 }, amount: 6, category: 'ammo', weapon: 'shotgun' },
   { id: 'pistol', label: 'Tabanca mermisi', cost: { wood: 3 }, amount: 12, category: 'ammo', weapon: 'pistol' },
   { id: 'crossbow', label: 'Arbalet oku', cost: { hide: 1, meat: 1 }, amount: 4, category: 'ammo', weapon: 'crossbow' },
-  { id: 'fuel', label: 'Yakıt bidonu', cost: { hide: 2 }, amount: 1, category: 'fuel' },
   { id: 'soup', label: 'Sıcak çorba', cost: { meat: 2 }, amount: 40, category: 'health' },
 ];
 
@@ -50,12 +49,12 @@ function canTrade(game, trade) {
 function refresh(game) {
   const summary = panel.querySelector('#trader-summary');
   const inventory = game.inventory || {};
-  summary.textContent = `Et ${inventory.meat || 0} · Post ${inventory.hide || 0} · Odun ${inventory.wood || 0} · Yakıt ${inventory.fuel || 0}`;
+  summary.textContent = `Et ${inventory.meat || 0} · Post ${inventory.hide || 0} · Odun ${inventory.wood || 0}`;
   panel.querySelector('h2').textContent = game.npcs?.trader?.name || 'Tüccar';
   [...rows.children].forEach((button, index) => {
     const trade = TRADES[index];
     const cost = Object.entries(trade.cost).map(([key, amount]) => `${amount} ${ITEM_NAMES[key]}`).join(' + ');
-    const reward = trade.category === 'ammo' ? `${trade.amount} ${trade.weapon} mermisi` : trade.category === 'fuel' ? '1 yakıt bidonu' : '40 sağlık';
+    const reward = trade.category === 'ammo' ? `${trade.amount} ${trade.weapon} mermisi` : '40 sağlık';
     button.textContent = `${cost}  →  ${reward}${trade.id === 'soup' ? ' (sıcak çorba)' : ''}`;
     button.disabled = !canTrade(game, trade);
   });
@@ -68,8 +67,7 @@ function completeTrade(trade) {
   if (trade.category === 'ammo') {
     const state = game.weapons?.state?.[trade.weapon];
     if (state) state.reserve = (state.reserve || 0) + trade.amount;
-  } else if (trade.category === 'fuel') game.inventory.fuel = (game.inventory.fuel || 0) + 1;
-  else game.player.health = Math.min(100, (game.player.health || 0) + trade.amount);
+  } else game.player.health = Math.min(100, (game.player.health || 0) + trade.amount);
   game.survival?.toast?.(`Takas: ${trade.amount} ${trade.label}`);
   game.events?.emit?.('trade', { item: trade.id });
   refresh(game);

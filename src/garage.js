@@ -1,17 +1,22 @@
 import * as THREE from 'three';
 import { CARS, pickCar, boxGap } from './carspecs.js';
-import { buildParked, loadBodies } from './carbody.js';
+import { buildParked, loadBodies, pose, carColliders } from './carbody.js';
 import { ASLEEP, NEAR, mulberry } from './sim/core.js';
 import { CarSlot } from './sim/carslot.js';
+import { FieldTank } from './sim/fuel.js';
 
 // Cars left around the valley. Each place is an entity of the world simulation (sim/): it exists as a few
 // numbers until you come near, then it gets a model and becomes solid. Any of them can be driven: the car
 // you leave stays exactly where it is, with its own fuel, damage and engine temperature.
-const _n = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _q = new THREE.Quaternion();
+const _n = new THREE.Vector3();
 
 class ParkedCar extends CarSlot {
   constructor(game, o) { super(o); this.game = game; this.body = null; this.solid = []; }
   get spec() { return CARS[this.car.kind]; }
+  // fuelling.js: anything with a tank can be siphoned or filled
+  get tank() { return this.car && (this._t?.o === this.car ? this._t : this._t = new FieldTank(this.spec.tank, this.car, 'fuel', true)); }
+  get label() { return this.spec.name.toLocaleLowerCase('tr'); }
+  gap(p) { return boxGap(p.x, p.z, this.car.x, this.car.z, this.car.yaw, this.spec.half); }
   onTier(to, from) {
     if (to === ASLEEP) this.hide(); else if (from === ASLEEP) this.show();
     if (to === NEAR) this.setSolid(true); else this.setSolid(false);
@@ -33,18 +38,9 @@ class ParkedCar extends CarSlot {
     const w = this.game.world;
     for (const c of this.solid) w.removeCollider(c); this.solid = [];
     if (!on || !this.car) return;
-    const s = this.spec, r = s.half.x, n = Math.max(2, Math.ceil(s.l / (r * 1.6)));
-    for (let i = 0; i < n; i++) { const k = (i / (n - 1) * 2 - 1) * (s.half.z - r); this.solid.push(w.addCollider({ x: this.car.x + Math.sin(this.car.yaw) * k, z: this.car.z + Math.cos(this.car.yaw) * k, y: w.heightAt(this.car.x, this.car.z), r, rock: true, car: true })); }
+    this.solid = carColliders(w, this.car, this.spec);
   }
   refresh() { this.setSolid(false); this.hide(); if (this.tier !== ASLEEP) { this.show(); if (this.tier === NEAR) this.setSolid(true); } }
-}
-
-// standing pose on the slope
-function pose(w, c, s, pos, quat) {
-  pos.set(c.x, w.heightAt(c.x, c.z) + s.H, c.z);
-  w.normalAt(c.x, c.z, _n);
-  quat.setFromUnitVectors(_up, _n).multiply(_q.setFromAxisAngle(_up, c.yaw));
-  pos.addScaledVector(_n, s.H * (1 - _n.y));
 }
 
 export async function init(game) {
@@ -56,11 +52,12 @@ export async function init(game) {
     for (let t = 0; t < 12; t++) {
       const i = Math.floor(((k + 0.15 + t * 0.06) / 13) * N) % N, a = pts[i], b = pts[(i + 2) % N], l = Math.hypot(b.x - a.x, b.z - a.z), side = (k + t) % 2 ? 1 : -1;
       const dx = (b.x - a.x) / l, dz = (b.z - a.z) / l, x = a.x - dz * 5.4 * side, z = a.z + dx * 5.4 * side;
-      if (Math.hypot(x, z) < 45 || !clear(x, z, 3.4) || places.some(p => Math.hypot(p.x - x, p.z - z) < 26)) continue;
+      if (Math.hypot(x, z) < 45 || w.stations.some(p => Math.hypot(p.x - x, p.z - z) < 20) || !clear(x, z, 3.4) || places.some(p => Math.hypot(p.x - x, p.z - z) < 26)) continue;
       places.push({ x, z, yaw: Math.atan2(-dx, -dz) + (rnd() < 0.3 ? Math.PI : 0) }); break;
     }
   }
-  const around = [...(w.cabins || []), ...(w.pois || []).filter(p => p.label), { x: 330, z: -250 }, { x: -380, z: 300 }, { x: 300, z: 380 }, { x: -420, z: -260 }];
+  for (const s of w.stations) { const c = Math.cos(s.yaw), n = Math.sin(s.yaw); places.push({ x: s.x + c * -9.5 + n * -3, z: s.z - n * -9.5 + c * -3, yaw: s.yaw + 0.1 }); }   // a car left beside each shop
+  const around = [...(w.cabins || []), ...(w.pois || []).filter(p => p.label && !p.fuel), { x: 330, z: -250 }, { x: -380, z: 300 }, { x: 300, z: 380 }, { x: -420, z: -260 }];
   for (const c of around) for (let t = 0; t < 10; t++) {
     const a = rnd() * 6.283, r = 9 + rnd() * 9, x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
     if (!clear(x, z, 3.4) || places.some(p => Math.hypot(p.x - x, p.z - z) < 26)) continue;
@@ -69,6 +66,7 @@ export async function init(game) {
   places.forEach((p, i) => sim.add(new ParkedCar(game, { id: 'arac' + i, ...p, seed: 500 + i * 13, pick: r => pickCar(r), present: i < 3 ? true : undefined })));
 
   const G = game.garage = {
+    clear, places,
     n: 0,
     get cars() { return [...sim.all.values()].filter(e => e instanceof ParkedCar && e.car); },
     // closest parked car within reach of a person standing at pos

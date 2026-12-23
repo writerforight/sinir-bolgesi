@@ -64,7 +64,7 @@ export function init(game) {
   document.body.appendChild(hurt);
   game.focus = game.vehicle.body;
   p.fire = () => fire(game);            // also handy for console testing
-  game.inventory = game.inventory || { meat: 0, hide: 0, fuel: 0 };
+  game.inventory = game.inventory || { meat: 0, hide: 0, fuel: 0, fuelTaken: 0 };
 
   // --- crosshair + ammo HUD ---
   const cross = document.createElement('div');
@@ -269,7 +269,7 @@ export function update(game, dt) {
   if (game.started && !p.onFoot) tip = Math.abs(game.vehicle.speed) < 4 ? 'F: araçtan in' : '';
   else if (game.started) {
     const own = game.vehicle.gap(p.position), o = game.garage?.nearest(p.position);
-    if (o && o.gap < own) tip = `F: ${o.slot.spec.name.toLocaleLowerCase('tr')} · yakıt %${Math.round(o.slot.car.fuel)}`;
+    if (o && o.gap < own) tip = `F: ${o.slot.spec.name.toLocaleLowerCase('tr')} · yakıt ${Math.round(o.slot.tank.litres)} L`;
     else if (own < 2.2) tip = 'F: araca bin';
   }
   if (p.ui.tip.textContent !== tip) p.ui.tip.textContent = tip;

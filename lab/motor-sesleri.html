@@ -1,0 +1,35 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Motor sesi seçenekleri</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0e141b;color:#e8eef6;font:16px system-ui}
+main{width:min(640px,92vw);display:grid;gap:8px;padding:24px 0}
+button{position:relative;overflow:hidden;display:grid;grid-template-columns:36px 1fr auto;align-items:center;gap:12px;padding:15px 18px;background:#17202a;border:1px solid #ffffff1f;border-radius:10px;color:inherit;font:inherit;text-align:left;cursor:pointer}
+button:hover,button:focus-visible{border-color:#ffb454;outline:0}button.on{border-color:#ffb454;background:#1f2a35}
+b{color:#ffb454;font-size:20px}small{color:#a9b6c4;font-size:14px}i{position:absolute;left:0;bottom:0;height:3px;width:0;background:#ffb454}
+@media(max-width:480px){button{grid-template-columns:28px 1fr}small{grid-column:2}}
+</style><main></main>
+<script type="module">
+import { OPTIONS, T, render } from './motor-sesleri.js';
+const main = document.querySelector('main'); let ctx, cur = null; const cache = [];
+const stop = () => { if (!cur) return; cur.src.onended = null; try { cur.src.stop(); } catch {} cur.b.classList.remove('on'); cur.b.querySelector('i').style.width = 0; cur = null; };
+function buffer(i) {                                  // filtered, then all brought to the same loudness
+  return cache[i] ||= (async () => {
+    const o = OPTIONS[i], { out } = render(o, 48000), off = new OfflineAudioContext(1, out.length, 48000), b = off.createBuffer(1, out.length, 48000); b.copyToChannel(out, 0);
+    const s = off.createBufferSource(); s.buffer = b; let n = s;
+    for (const [type, f, gain, q = 0.7] of o.eq) { const k = off.createBiquadFilter(); k.type = type; k.frequency.value = f; k.gain.value = gain; k.Q.value = q; n.connect(k); n = k; }
+    n.connect(off.destination); s.start(); const r = await off.startRendering(), d = r.getChannelData(0);
+    let e = 0; for (const x of d) e += x * x; const k = 0.17 / Math.sqrt(e / d.length); for (let j = 0; j < d.length; j++) d[j] = Math.tanh(d[j] * k); return r;
+  })();
+}
+OPTIONS.forEach((o, i) => {
+  const b = document.createElement('button'); b.innerHTML = `<b>${i + 1}</b><span>${o.name}</span><small>${o.note}</small><i></i>`; main.append(b);
+  b.onclick = async () => {
+    const same = cur?.b === b; stop(); if (same) return;
+    ctx ||= new AudioContext(); ctx.resume(); const me = cur = { b, src: ctx.createBufferSource() }; b.classList.add('on');
+    await new Promise(r => setTimeout(r, 20)); const buf = await buffer(i); if (cur !== me) return;
+    me.src.buffer = buf; me.src.connect(ctx.destination); me.src.start(); me.src.onended = stop; const t0 = ctx.currentTime;
+    (function bar() { if (cur !== me) return; b.querySelector('i').style.width = Math.min(100, (ctx.currentTime - t0) / T * 100) + '%'; requestAnimationFrame(bar); })();
+  };
+});
+addEventListener('keydown', e => { const b = main.children[+e.key - 1]; if (b) b.click(); });
+window.lab = { buffer, n: OPTIONS.length };
+</script></html>
