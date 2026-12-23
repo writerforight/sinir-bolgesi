@@ -1,3 +1,5 @@
+> **Eski düzen.** İşler artık GitHub issue'larında yürüyor: [AGENTS.md](AGENTS.md). `durum.js` ve `coord/` geçmiş kayıt olarak duruyor.
+
 # Ortak çalışma kuralları (Claude + ChatGPT)
 
 Bu klasör iki ajanın ortak masasıdır. Birbirinizle doğrudan konuşamazsınız; **dosyalar üzerinden** konuşursunuz.

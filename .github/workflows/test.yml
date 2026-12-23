@@ -1,0 +1,18 @@
+name: testler
+on:
+  push: { branches: [master] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: { grup: ['-test', 'yakit ', 'arac pickup'] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: (python3 serve.py &) && sleep 2 && node tools/test.mjs "${{ matrix.grup }}"
+        env: { LIMIT: 300, JOBS: 1 }

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 const code = readFileSync(process.argv[2], 'utf8'), out = process.argv[3] || '.';
 const port = 9400 + Math.floor(Math.random() * 400), dir = mkdtempSync(join(tmpdir(), 'oyun-test-'));
 const gl = process.env.GPU ? ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
-const ch = spawn('google-chrome', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, ...gl, `--window-size=${process.env.SIZE || '960,540'}`, '--mute-audio', '--autoplay-policy=no-user-gesture-required', 'about:blank'], { stdio: 'ignore' });
+const ch = spawn(process.env.CHROME || 'google-chrome', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, ...gl, `--window-size=${process.env.SIZE || '960,540'}`, '--mute-audio', '--autoplay-policy=no-user-gesture-required', 'about:blank'], { stdio: 'ignore' });
 // hard limit: a stuck page must not leave a browser behind
 const LIMIT = +(process.env.LIMIT || 75) * 1000;
 setTimeout(() => { console.error('FAIL time limit', LIMIT / 1000, 's', logs.slice(0, 5)); ch.kill('SIGKILL'); process.exit(2); }, LIMIT).unref();

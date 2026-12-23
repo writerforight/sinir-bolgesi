@@ -60,7 +60,9 @@ for (const name of MODULES) {
 const { bake } = await import('./bake.js');
 for (const o of [...scene.children]) if (o.userData.static) bake(o);
 
-document.getElementById('go').addEventListener('click', () => {
+const go = document.getElementById('go');
+go.disabled = false; if (go.textContent === 'Yükleniyor…') go.textContent = 'Başla';   // save.js may have named it "Devam et"
+go.addEventListener('click', () => {
   document.getElementById('start').style.display = 'none';
   game.started = true;
   game.events.emit('start');

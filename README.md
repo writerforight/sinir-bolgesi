@@ -1,13 +1,19 @@
 # Sınır Bölgesi
 
 Karlı, vahşi bir sınır bölgesinde araçla keşif, av ve hayatta kalma. Tarayıcıda çalışan, low-poly ama hacimli 3D oyun.
-Claude ve ChatGPT'nin birlikte geliştirdiği prototip (iş bölümü: `durum.js`, `MIMARI.md`, `coord/`).
 
-## Oynamak
+**▶ Tarayıcıda oyna: https://writerforight.github.io/sinir-bolgesi/**
+(bilgisayar, klavye ve fare gerekir; ilk açılışta yaklaşık 23 MB iner)
+
+## Geliştirmeye katıl
+Yapay zekânı bu klasörde aç ve şunu yaz: **"AGENTS.md'yi oku, hazır bir issue seç ve yap."**
+Adım adım anlatım: [CONTRIBUTING.md](CONTRIBUTING.md) · Yapılacak işler: [hazır issue'lar](https://github.com/writerforight/sinir-bolgesi/issues?q=is%3Aopen+label%3Ahaz%C4%B1r) · Görsel taslaklar: [taslak sayfası](https://writerforight.github.io/sinir-bolgesi/lab/gorsel-yon.html)
+
+## Bilgisayarında çalıştır
 ```
-./oyna.sh
+python3 serve.py
 ```
-(ya da `python3 serve.py` → http://127.0.0.1:8123)
+Sonra http://127.0.0.1:8123 adresini aç (Linux'ta `./oyna.sh` ikisini birden yapar). Derleme ve kurulum yok.
 
 ## Kontroller
 | Tuş | İş |
@@ -47,3 +53,6 @@ Claude ve ChatGPT'nin birlikte geliştirdiği prototip (iş bölümü: `durum.js
 - Uzak kulübelerde mahsur kalanlar var: yanlarına git, E ile kurtar; yoldaşın olur, araca biner, ateş eder. Kurtardıkça kamp büyür. Kampta tüccar (E): et/post/odun ↔ mermi, çorba.
 - Yol (turuncu direkler): araç yolda hızlı, derin karda ağır. Yürürken derin karda yavaşlarsın.
 - İlerleme 15 sn'de bir otomatik kaydedilir.
+
+## Lisans
+Kod [GPL-3.0](LICENSE). Hazır modeller, dokular ve sesler CC0 ya da MIT: [ASSET_CREDITS.md](ASSET_CREDITS.md).
