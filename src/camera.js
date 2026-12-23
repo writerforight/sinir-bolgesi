@@ -25,6 +25,10 @@ export function init(game) {
   pos.copy(game.camera.position);
 }
 
+function zoom(cam, fov, rate, dt) {
+  if (Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * (1 - Math.exp(-dt * rate)); cam.updateProjectionMatrix(); }
+}
+
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), piv = new THREE.Vector3();
 function onFoot(game, dt) {
   const p = game.player, cam = game.camera, world = game.world;
@@ -38,18 +42,21 @@ function onFoot(game, dt) {
     pos.copy(p.position).add(tmp.set(0, 1.72, 0)).addScaledVector(fwd, 0.3);
     cam.position.copy(pos);
     cam.lookAt(look.copy(pos).add(fwd));
-    if (Math.abs(cam.fov - 16) > 0.05) { cam.fov += (16 - cam.fov) * Math.min(1, dt * 14); cam.updateProjectionMatrix(); }
+    zoom(cam, 16, 16, dt);
     return;
   }
   if (p.fpsView ?? p.fps) {
     // first person (also while aiming over iron sights): eye height with a soft head bob; the viewmodel handles its own fov
-    const amp = p.moving ? (p.running ? 1 : 0.5) : 0;
+    const amp = p.moving ? (p.running ? 1 : p.aiming ? 0.15 : 0.5) : 0;
     pos.copy(p.position);
     pos.y += 1.68 + Math.abs(Math.sin(p.walkPhase * 0.5)) * 0.04 * amp - (p.aiming ? 0.02 : 0);
     pos.x += Math.cos(p.yaw) * Math.sin(p.walkPhase * 0.5) * 0.02 * amp;
     pos.z -= Math.sin(p.yaw) * Math.sin(p.walkPhase * 0.5) * 0.02 * amp;
     cam.position.copy(pos);
     cam.lookAt(look.copy(pos).add(fwd));
+    // only the world zooms while aiming: the weapon has its own lens (viewmodel.js)
+    const melee = game.weapons?.def.melee, hip = (game.settings?.fov ?? 60) + 12;
+    zoom(cam, p.aiming && !melee && p.reloading <= 0 ? hip * 0.74 : p.running ? hip + 6 : hip, 10, dt);
     return;
   }
   const back = p.aiming ? 2.1 : 3.6, sh = p.aiming ? 0.85 : 0.7;   // over-the-shoulder aim, Last of Us style

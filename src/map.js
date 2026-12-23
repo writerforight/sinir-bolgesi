@@ -69,6 +69,7 @@ export function update(game) {
   if (w.landmarks) { dot(w.landmarks.mast.x, w.landmarks.mast.z, '#c23a2b', 4, 'direk'); dot(w.landmarks.stand.x, w.landmarks.stand.z, '#6b4c36', 4, 'av kulesi'); dot(w.landmarks.wreck.x, w.landmarks.wreck.z, '#7a4a33', 4, 'hurda'); }
   const o = game.objective;
   if (o && o.phase !== 'done') { const t = o.phase === 'return' ? o.origin : o.target; ctx.strokeStyle = '#e0a020'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(toPx(t.x), toPx(t.z), 11 + Math.sin(game.time * 4) * 2, 0, Math.PI * 2); ctx.stroke(); }
+  for (const e of game.garage?.cars || []) if (e.fixed) dot(e.car.x, e.car.z, '#b0483a', 4, e.spec.name.toLocaleLowerCase('tr'));   // cars you left
   // truck as an arrow
   const v = game.vehicle.body;
   const yaw = new THREE.Euler().setFromQuaternion(v.quaternion, 'YXZ').y;

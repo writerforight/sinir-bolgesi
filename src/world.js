@@ -400,6 +400,10 @@ export function init(game) {
     trees.push(t);
     const k = `${Math.floor(t.x / CELL)},${Math.floor(t.z / CELL)}`;
     (grid.get(k) || grid.set(k, []).get(k)).push(t);
+    return t;
+  }
+  function removeCollider(t) {
+    for (const a of [trees, grid.get(`${Math.floor(t.x / CELL)},${Math.floor(t.z / CELL)}`)]) { const i = a ? a.indexOf(t) : -1; if (i >= 0) a.splice(i, 1); }
   }
   function collidersNear(x, z) {
     const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL), out = [];
@@ -407,7 +411,7 @@ export function init(game) {
     return out;
   }
 
-  game.world = { sky, streamChunks, chunks, road: { points: roadPts, onRoad, near: roadNear }, onRoad, size: SIZE, lake: LAKE, onIce, addCollider, heightAt, normalAt, trees, cabins, collidersNear, sun, hemi, terrain, fbm, vnoise };
+  game.world = { sky, streamChunks, chunks, road: { points: roadPts, onRoad, near: roadNear }, onRoad, size: SIZE, lake: LAKE, onIce, addCollider, removeCollider, heightAt, normalAt, trees, cabins, collidersNear, sun, hemi, terrain, fbm, vnoise };
 }
 
 export function update(game) {
@@ -415,7 +419,7 @@ export function update(game) {
   const f = game.player?.onFoot ? game.player.position : game.vehicle?.body.position;
   if (f) w0.streamChunks(f);                    // build nearby chunks, release far ones
   // keep the shadow camera centred on the action
-  const w = game.world, tgt = game.vehicle?.body.position;
+  const w = game.world, tgt = f;                // (it used to stay with the truck: no shadows once you walked away)
   if (!tgt) return;
   // weather.js may steer the sun with game.weather.sunDir (unit vector toward the sun)
   const sd = game.weather?.sunDir;

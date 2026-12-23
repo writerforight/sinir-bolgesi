@@ -148,7 +148,7 @@ export function update(game, dt) {
   const slip = v.wheels.reduce((a, w) => a + (w.onGround ? w.slip : 0), 0) / 4;
   const events = stepEngine(e, {
     key: seated && game.input.down('KeyT'), auto: seated && game.settings?.ignition === 'auto',
-    throttle: v.throttle, speed: v.speed, slip, grounded: v.wheels.some(w => w.onGround),
+    throttle: v.throttle, speed: v.speed * 38 / (v.spec?.vmax || 38), slip, grounded: v.wheels.some(w => w.onGround),
     fuel: s?.fuel ?? 50, health: s?.health ?? 100, cold: 1 - (game.weather?.daylight ?? 1) * 0.6,
   }, dt);
   for (const n of events) emit(game, n);

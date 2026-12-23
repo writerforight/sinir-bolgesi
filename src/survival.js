@@ -76,7 +76,7 @@ export function init(game) {
       game.events.emit('pickup', { kind: 'fuel' });
       return;
     }
-    if (game.inventory.fuel > 0 && pp.distanceTo(game.vehicle.body.position) < 3.5 && s.fuel < 99) {
+    if (game.inventory.fuel > 0 && game.vehicle.gap(pp) < 2.2 && s.fuel < 99) {
       game.interactHandled = game.time;
       game.inventory.fuel--;
       s.fuel = Math.min(100, s.fuel + 35);

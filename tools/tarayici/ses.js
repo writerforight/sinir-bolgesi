@@ -1,0 +1,7 @@
+let r = await evalJs(`const Z=game.zombieAudio; for(let i=0;i<60&&[...Z.buffers.values()].reduce((a,b)=>a+b.length,0)<108;i++) await new Promise(r=>setTimeout(r,250)); return {n:[...Z.buffers.values()].reduce((a,b)=>a+b.length,0),eng:!!game.engineSound?.ready}`);
+check('zombi sesleri arka planda üretildi', r.n === 108, r.n); check('motor sesi çalışıyor', r.eng);
+r = await evalJs(`game.paused=false; const Z=game.zombieAudio,p=game.camera.position; const n0=Z.played; for(const [s,t] of [['groan','walker'],['alert','runner'],['attack','brute'],['hit','frozen'],['die','crawler'],['scream','screamer']]) game.events.emit('zombie',{state:s,type:t,pos:p.clone().add(new T.Vector3(5,0,-4))}); const six=Z.played-n0; game.events.emit('distantHorde',{pos:{x:p.x+150,y:p.y,z:p.z},size:14,dist:150}); const far=Z.played-n0-six; for(let i=0;i<40;i++){game.time+=.2;game.events.emit('zombie',{state:'attack',type:'walker',pos:p.clone()})} const live=Z.live.length; game.paused=true; return {six,far,live}`);
+check('her zombi olayının sesi var', r.six === 6, r.six); check('uzak sürü duyulur', r.far >= 2, r.far); check('kalabalık en çok 9 ses', r.live <= 9, r.live);
+r = await evalJs(`const n=game.engineSound.node,got=[]; const o=n.port.postMessage.bind(n.port); n.port.postMessage=m=>{got.push(m.profile);o(m)}; const S=game.modules.find(m=>m.name==='enginesound').mod; for(const k of ['mini','suv','pickup','firetruck']){game.vehicle.configure(k);S.update(game,1/60)} return [...new Set(got)].join(',')`);
+check('her araç kendi motoruyla', r === 'i4,i6,v8,diesel', r);
+done();

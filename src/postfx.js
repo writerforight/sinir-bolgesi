@@ -94,8 +94,8 @@ export function init(game) {
   // the main loop calls game.render() when present
   game.render = () => {
     mat.uniforms.uTime.value = performance.now() / 1000;
-    if (look.style === 'orijinal' && (look.res ?? 1) >= 0.99) { r.setRenderTarget(null); r.render(game.scene, game.camera); return; }
-    r.setRenderTarget(rt); r.render(game.scene, game.camera);
+    if (look.style === 'orijinal' && (look.res ?? 1) >= 0.99) { r.setRenderTarget(null); r.render(game.scene, game.camera); game.viewmodel?.render(r); return; }
+    r.setRenderTarget(rt); r.render(game.scene, game.camera); game.viewmodel?.render(r);
     r.setRenderTarget(null); r.render(scene2, cam2);
   };
 

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { Crowd } from './crowd.js';
+import { Grid, NEAR } from './sim/core.js';
 
 // Zombie mode. Setting game.settings.zombies: 'night' (default) | 'always' | 'off'.
 // Zombies climb out of the snow out of sight, roam, and hunt what they hear or see.
@@ -10,7 +12,11 @@ import * as THREE from 'three';
 //     shoulder, one dead arm swinging, knees locked backwards, sudden dashes. Dies like cut strings.
 //   YIĞIN (heap)   — heavy and lurching, about to fall on every step, pendulum arms, head hanging.
 //     Sledgehammer blows and crushing sweeps. Knees buckle, sways, topples; a head shot drops it like a tree.
+//
+// Loners rise from the snow near the player at night. Members of a horde (hordes.js) are the very same
+// Zombie objects: they follow their horde while calm and hunt as individuals once they notice you.
 const POOL = 10, MAX_ACTIVE = 8;
+const MAX_STRIKERS = 3;            // how many may strike the player at the same moment; the rest crowd around
 const SIL = new THREE.MeshBasicMaterial({ color: '#050608' });
 const SIL_ICE = new THREE.MeshBasicMaterial({ color: '#0a1620' });
 const EYES = { walker: '#ff3b1f', runner: '#ff0f0f', brute: '#ff6a00', screamer: '#f2eeff', frozen: '#58d8ff', crawler: '#b6ff3c' };
@@ -33,21 +39,28 @@ function pickType(r) {
   for (const [k, t] of Object.entries(TYPES)) { x -= t.w; if (x <= 0) return k; }
   return 'walker';
 }
+const _push = { x: 0, z: 0 };
 const shards = [];
 const _v = new THREE.Vector3(), _u = new THREE.Vector3(), WHITE = new THREE.Color('#ffffff');
 
 // shared with hordes.js (distant crowds use the very same bodies, look and gait)
-export { TYPES, EYES, SIL, SIL_ICE, pickType, buildBody, applyPose, movePuppet, moveHeap, glowTexture };
+export { TYPES, pickType };
 
 export function init(game) {
   game.settings = game.settings || {};
   if (!game.settings.zombies) game.settings.zombies = 'night';
   const list = [];
-  for (let i = 0; i < POOL; i++) list.push(makeZombie(game, i));
   const targets = [];
-  for (const z of list) targets.push(z.headTarget, z.bodyTarget, z.legTarget);
-  game.zombies = { list, targets, noise: null, spawnAt: (pos, goal) => {
-      const free = list.find(z => z.state === 'dormant'); if (!free) return null;
+  const grow = () => { const z = makeZombie(game, list.length); list.push(z); targets.push(z.headTarget, z.bodyTarget, z.legTarget); return z; };
+  for (let i = 0; i < POOL; i++) grow();
+  game.zombies = { list, targets, noise: null, crowd: new Crowd(game.scene, glowTexture()), grid: new Grid(2), strikers: 0,
+    // a body for a horde member; the pool grows when it has to
+    acquire: () => list.find(z => z.state === 'dormant' && !z.horde) || grow(),
+    dress: (z, type, hp) => { applyType(z, type); z.hp = hp; z.state = 'wander'; z.t = 0; z.vel.set(0, 0, 0); z.headTarget.alive = z.bodyTarget.alive = z.legTarget.alive = true; },
+    release: z => { z.horde = z.m = null; z.state = 'dormant'; z.headTarget.alive = z.bodyTarget.alive = z.legTarget.alive = false; },
+    alert: (z, delay = 0) => { if (z.state === 'wander' && !(z.alertIn >= 0 && z.alertIn <= delay)) z.alertIn = delay; },
+    spawnAt: (pos, goal) => {
+      const free = list.find(z => z.state === 'dormant' && !z.horde); if (!free) return null;
       applyType(free, pickType(free.rnd())); free.hp = free.def.hp;
       free.pos.set(pos.x, game.world.heightAt(pos.x, pos.z) - 1.8, pos.z); free.state = 'rise'; free.t = 0; free.vel.set(0, 0, 0);
       free.g.visible = true; free.headTarget.alive = free.bodyTarget.alive = free.legTarget.alive = true;
@@ -134,16 +147,8 @@ function glowTexture() {
   return (glowTex = new THREE.CanvasTexture(c));
 }
 function makeEyes() {
-  const g = new THREE.Group();
-  const core = new THREE.MeshBasicMaterial({ color: '#ff3b1f', fog: false, toneMapped: false });
-  const halo = new THREE.SpriteMaterial({ map: glowTexture(), color: '#ff3b1f', fog: false, toneMapped: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-  const eg = geo('eye', () => new THREE.SphereGeometry(0.026, 6, 4));
-  for (const x of [-0.042, 0.042]) {
-    const e = new THREE.Mesh(eg, core); e.position.x = x; e.scale.set(1.3, 0.75, 0.6); g.add(e);
-    const s = new THREE.Sprite(halo); s.position.set(x, 0, 0.01); s.scale.setScalar(0.12); g.add(s);
-  }
-  g.position.set(0, 0.18, 0.115);
-  g.userData = { core, halo, glow: 1, blinkT: 2 + Math.random() * 4, base: new THREE.Color('#ff3b1f') };
+  const g = new THREE.Group(); g.position.set(0, 0.18, 0.13);
+  g.userData = { glow: 1, k: 0, blinkT: 2 + Math.random() * 4, l: new THREE.Vector3(), r: new THREE.Vector3(), color: new THREE.Color('#ff3b1f'), size: 0.13 };
   return g;
 }
 // brighter when hunting, dim while wandering, the odd blink, fade out on death
@@ -157,23 +162,21 @@ function updateEyes(z, dt) {
   if (u.blinkT < 0) { k = 0; if (u.blinkT < -0.12) u.blinkT = 2.5 + Math.random() * 5; }
   if (z.state === 'scream') k *= 1.2 + Math.sin(z.t * 50) * 0.3;
   if (z.atk && z.atk.t < 0.4) k *= 1.3;                       // flare on the strike
-  u.halo.opacity = Math.min(1, k);
-  u.core.color.copy(u.base).lerp(WHITE, k * 0.35).multiplyScalar(0.3 + k * 1.4);
-  const big = z.type === 'brute' ? 1.2 : 1;
-  for (const c of z.eyes.children) if (c.isSprite) c.scale.setScalar((0.08 + k * 0.07) * big);
-  z.eyes.visible = k > 0.02;
+  u.k = k * 1.25;
+  u.size = (0.1 + Math.min(1.2, k) * 0.07) * (z.type === 'brute' ? 1.3 : 1);
+  u.l.set(-0.042, 0, 0).applyMatrix4(z.eyes.matrixWorld); u.r.set(0.042, 0, 0).applyMatrix4(z.eyes.matrixWorld);
 }
 
 function makeZombie(game, i) {
   const rnd = mulberry(500 + i * 17);
   const g = new THREE.Group();
-  g.visible = false;
-  game.scene.add(g);
+  g.visible = false;                              // never added to the scene: crowd.js draws the parts
   const z = {
     g, pos: g.position, vel: new THREE.Vector3(), heading: rnd() * 6.28, scale: 1,
     state: 'dormant', t: 0, hp: 3, phase: rnd() * 6, at: rnd() * 10,
     speedWalk: 1, speedRun: 2, groanT: 2 + rnd() * 6, attackT: 0, stagger: 0, deathT: 0, deathDir: 1, deathSide: 1, wander: rnd() * 6.28,
     limp: { a: 0, v: 0 }, swingL: { a: 0, v: 0 }, swingR: { a: 0, v: 0 }, dash: 0, dashCD: 1 + rnd() * 2, hitSide: 1,
+    horde: null, m: null, alertIn: -1, lostT: 0, senseT: rnd() * 0.3, seen: false,
     rnd, eyes: makeEyes(), type: null, def: TYPES.walker,
   };
   setBody(z, 'walker');
@@ -202,6 +205,7 @@ function applyType(z, type) {
   const d = TYPES[type];
   setBody(z, type);
   z.type = type; z.def = d; z.crawl = !!d.crawl; z.screamed = false; z.hordeGoal = false; z.goalPos = null;
+  z.alertIn = -1; z.lostT = 0; z.seen = false; z.biteT = 0;
   z.atk = null; z.dash = 0; z.stagger = 0; z.lastS = null; z.heldS = null;
   z.limp.a = z.limp.v = z.swingL.a = z.swingL.v = z.swingR.a = z.swingR.v = 0;
   z.speedWalk = d.walk * (0.9 + z.rnd() * 0.2); z.speedRun = d.run * (0.9 + z.rnd() * 0.2);
@@ -209,7 +213,7 @@ function applyType(z, type) {
   z.scale = s; z.g.scale.setScalar(s);
   const wide = d.body.wide || 1;
   z.headTarget.radius = 0.24 * s; z.bodyTarget.radius = 0.42 * s * Math.max(1, wide * 0.85); z.legTarget.radius = 0.3 * s;
-  const eu = z.eyes.userData; eu.base = new THREE.Color(EYES[type]); eu.halo.color.copy(eu.base); eu.glow = 0;
+  const eu = z.eyes.userData; eu.color.set(EYES[type]); eu.glow = 0;
   z.g.visible = true;
 }
 
@@ -238,13 +242,17 @@ function hit(game, z, dmg, dir, head, leg) {
   const local = _v.copy(dir).applyAxisAngle(_u.set(0, 1, 0), -z.heading);
   z.hitSide = local.x > 0 ? 1 : -1;
   z.vel.addScaledVector(_v.set(dir.x, 0, dir.z).normalize(), head ? 1.5 : 2.5);
-  game.events.emit('zombie', { state: 'hit', pos: z.pos.clone(), head });
+  game.events.emit('zombie', { state: 'hit', type: z.type, pos: z.pos.clone(), head });
+  if (z.m) z.m.hp = Math.max(0, z.hp);
   if (z.hp <= 0) die(game, z, dir, head);
   else z.state = 'chase';
+  z.lostT = 0;
+  if (z.horde) game.hordes?.provoke(z);                    // the others notice
 }
 
 function die(game, z, dir, head) {
   z.state = 'dead'; z.deathT = 0; z.t = 0;
+  if (z.m) { z.m.alive = false; z.m.hp = 0; }                  // stays dead: the horde remembers
   // which way it goes down: pushed back → falls backwards; the side it was hit from
   const local = _v.copy(dir).applyAxisAngle(_u.set(0, 1, 0), -z.heading);
   z.deathDir = local.z > 0 ? 1 : -1;
@@ -301,15 +309,16 @@ export function update(game, dt) {
     game.events.emit('horde', { state: 'end' });
   }
   Z.wasNight = night;
-  const maxActive = Z.horde ? Z.list.length : dayCap;
+  const maxActive = Z.horde ? POOL : dayCap;
   const player = game.player, onFoot = player?.onFoot;
   const target = onFoot ? player.position : game.vehicle.body.position;
-  const alive = Z.list.filter(z => z.state !== 'dormant' && z.state !== 'dead' && z.state !== 'sink');
+  const up = Z.list.filter(z => z.state !== 'dormant' && z.state !== 'dead' && z.state !== 'sink');
+  const alive = up.filter(z => !z.horde), pack = up.length - alive.length;
 
   // spawn while active, retreat into the snow at dawn / when switched off
   Z.spawnT = (Z.spawnT || 0) - dt;
-  if (active && alive.length < maxActive && Z.spawnT <= 0) {
-    const free = Z.list.find(z => z.state === 'dormant');
+  if (active && alive.length < maxActive - Math.min(4, pack >> 2) && Z.spawnT <= 0) {
+    const free = Z.list.find(z => z.state === 'dormant' && !z.horde);
     if (free && spawn(game, free, target)) {
       Z.spawnT = Z.horde ? 1 + Math.random() : 2 + Math.random() * 2.5;
       if (Z.horde) { free.state = 'rise'; free.hordeGoal = true; }
@@ -318,11 +327,24 @@ export function update(game, dt) {
 
   updateShards(dt);
   const v = game.vehicle;
+  Z.grid.clear();
+  for (const z of up) if (!z.horde || z.horde.tier === NEAR) Z.grid.add(z, z.pos.x, z.pos.z);
+  Z.strikers = up.reduce((n, z) => n + (z.state === 'attack' && z.atk && z.atk.t < 0.9 ? 1 : 0), 0);
+  Z.crowd.begin();
   for (const z of Z.list) {
     if (z.state === 'dormant') continue;
     z.t += dt;
+    // a horde in the distance moves as one body: its members only play their walk
+    if (z.horde && z.horde.tier !== NEAR && z.state === 'wander') {
+      const H = z.horde, m = z.m;
+      z.pos.x = H.x + m.ox; z.pos.z = H.z + m.oz; z.pos.y = w.heightAt(z.pos.x, z.pos.z);
+      z.heading = H.heading + m.yaw; z.speedNow = (H.speed || 0) * (0.9 + 0.2 * z.rnd.seed / 10);
+      animate(game, z, dt); z.g.rotation.set(0, z.heading, 0);
+      updateTargets(z); updateEyes(z, dt); Z.crowd.draw(z.body, z.eyes.userData);
+      continue;
+    }
     const g = z.g;
-    const retreat = !active || (day >= 0.3 && mode === 'night' && game.settings.dawnRetreat !== false && Z.list.filter(o => o.state !== 'dormant' && o.state !== 'sink' && o.state !== 'dead').length > dayCap);
+    const retreat = !z.horde && (!active || (day >= 0.3 && mode === 'night' && game.settings.dawnRetreat !== false && alive.length > dayCap));
     if (retreat && (z.state === 'wander' || z.state === 'chase' || z.state === 'attack')) { z.state = 'sink'; z.t = 0; z.headTarget.alive = z.bodyTarget.alive = z.legTarget.alive = false; }
 
     if (z.state === 'rise') {                              // out of the snow (see poseRise)
@@ -338,42 +360,53 @@ export function update(game, dt) {
       if (z.deathT > 10) { z.state = 'sink'; z.t = 0; }
     } else if (z.state === 'sink') {
       z.pos.y -= dt * 0.6;
-      if (z.t > 3) { z.state = 'dormant'; g.visible = false; }
+      if (z.t > 3) { z.state = 'dormant'; z.horde = z.m = null; g.visible = false; }
     } else {
       // --- brain ---
       const soldier = game.military?.nearestSoldier?.(z.pos, 30);
       const tgt = soldier && soldier.root.position.distanceTo(z.pos) < Math.hypot(target.x - z.pos.x, target.z - z.pos.z) ? soldier.root.position : target;
-      const dx = tgt.x - z.pos.x, dz = tgt.z - z.pos.z, dist = Math.hypot(dx, dz);
+      const dx = tgt.x - z.pos.x, dz = tgt.z - z.pos.z;
+      const onCar = !onFoot && tgt === target, dist = onCar ? v.gap(z.pos) + 0.9 : Math.hypot(dx, dz);     // to the bodywork, not to the middle of the car
       const heard = Z.noise && game.time - Z.noise.t < 8 && Z.noise.pos.distanceTo(z.pos) < 130;
       // screamers shriek once when they spot you and call everything within 150 m
-      if (z.type === 'screamer' && !z.screamed && !z.crawl && dist < 40 && (z.state === 'wander' || z.state === 'chase')) {
+      if (z.horde) sense(game, z, dist, onFoot, dt);
+      if (z.type === 'screamer' && !z.screamed && !z.crawl && dist < 40 && (!z.horde || z.state === 'chase') && (z.state === 'wander' || z.state === 'chase')) {
         z.screamed = true; z.state = 'scream'; z.t = 0;
         game.events.emit('zombie', { state: 'scream', type: 'screamer', pos: z.pos.clone() });
         Z.noise = { pos: z.pos.clone(), t: game.time };
-        for (const o of Z.list) if (o !== z && o.state === 'wander' && o.pos.distanceTo(z.pos) < 150) o.state = 'chase';
+        for (const o of Z.list) if (o !== z && o.state === 'wander' && o.pos.distanceTo(z.pos) < 150) { if (o.horde) Z.alert(o, 0.3 + o.pos.distanceTo(z.pos) * 0.02); else o.state = 'chase'; }
+        game.hordes?.noise(z.pos.x, z.pos.z, 150);
       }
       if (z.state === 'scream') {
         if (z.t > 2) z.state = 'chase';
         z.speedNow = 0;
         animate(game, z, dt);
-        updateTargets(z); updateEyes(z, dt);
+        g.rotation.set(0, z.heading, 0);
+        updateTargets(z); updateEyes(z, dt); Z.crowd.draw(z.body, z.eyes.userData);
         continue;
       }
       if (z.hordeGoal && z.state === 'wander') z.state = 'chase';
-      if (z.state === 'wander' && (dist < 60 || heard || z.t > 6)) { z.state = 'chase'; game.events.emit('zombie', { state: 'groan', type: z.type, pos: z.pos.clone() }); }
-      if (z.state === 'chase' && dist > 140 && !heard) z.state = 'wander';
+      if (!z.horde && z.state === 'wander' && (dist < 60 || heard || z.t > 6)) { z.state = 'chase'; game.events.emit('zombie', { state: 'groan', type: z.type, pos: z.pos.clone() }); }
+      if (!z.horde && z.state === 'chase' && dist > 140 && !heard) z.state = 'wander';
       let goal = null, speed = 0;
       const puppet = z.def.style === 'puppet';
-      if (z.state === 'wander') {
+      if (z.state === 'wander' && z.horde) {                // keep your place in the walking horde
+        const H = z.horde, gx = H.x + z.m.sx - z.pos.x, gz = H.z + z.m.sz - z.pos.z, gd = Math.hypot(gx, gz);
+        if (gd > 1.2) { goal = _v.set(z.pos.x + gx + Math.sin(H.heading) * 3, 0, z.pos.z + gz + Math.cos(H.heading) * 3); speed = Math.min(z.speedWalk * 1.3, (H.speed || 0) + gd * 0.12); }
+      } else if (z.state === 'wander') {
         z.wander += (z.rnd() - 0.5) * dt * 0.8;
         // they drift towards you even when they have not noticed you yet
         goal = _v.set(z.pos.x + Math.sin(z.wander) * 5 + dx / Math.max(1, dist) * 4, 0, z.pos.z + Math.cos(z.wander) * 5 + dz / Math.max(1, dist) * 4);
         speed = z.speedWalk * 0.6;
       } else if (z.state === 'chase' || z.state === 'attack') {
-        goal = heard && dist > 60 ? Z.noise.pos : tgt;
+        goal = !z.horde && heard && dist > 60 ? Z.noise.pos : tgt;
+        // a horde spreads out while it closes in and comes at you from several sides
+        if (z.horde && dist > 3) { const side = ((z.m.i % 5) - 2) * Math.min(5, dist * 0.22) / Math.max(1, Math.hypot(dx, dz)); goal = _v.set(goal.x - dz * side, 0, goal.z + dx * side); }
         if (z.goalPos && dist > 40) goal = z.goalPos;          // sent at the base: march there
         if (z.hordeGoal && dist > 45 && w.camp) goal = w.camp.position;   // the horde marches on the camp
-        speed = dist < (onFoot ? 0.9 : 2.3) ? 0 : z.speedRun;   // close enough to swing
+        speed = dist < 0.95 ? 0 : z.speedRun;   // close enough to swing
+        if (z.horde) speed *= game.hordes.vigour;            // sluggish by day
+        if (!onCar && dist < 2.3 && Z.strikers >= MAX_STRIKERS && z.state !== 'attack') speed = dist < 1.7 ? 0 : speed * 0.4;   // wait for a gap
         // dashes: puppets get yanked forward every few seconds; everyone throws itself at you up close
         z.dashCD -= dt;
         if (!z.crawl && speed > 0 && z.dash <= 0) {
@@ -385,11 +418,12 @@ export function update(game, dt) {
       else if (puppet && !z.crawl) speed *= z.state === 'wander' ? 1 : 0.8;
       else if (!z.crawl && speed > 0) speed *= (0.35 + 1.3 * Math.max(0, Math.sin(z.phase))) / 0.76;   // heap: lurches on every step
       // attack: lunge and strike (on foot) or pound on the truck
-      const reach = onFoot || tgt !== target ? 1.3 : 2.6;
+      const reach = 1.35;
       z.attackT -= dt;
       if (dist < reach && z.state !== 'wander') {
         z.state = 'attack';
-        if (z.attackT <= 0) {
+        if (z.attackT <= 0 && (onCar || tgt !== target || Z.strikers < MAX_STRIKERS)) {
+          Z.strikers++;
           const heap = z.def.style === 'heap' && !z.crawl;
           z.attackT = heap ? 1.15 : 0.85;
           z.atk = { t: 0, kind: z.crawl ? 'bite' : heap ? (z.rnd() < 0.6 ? 'hammer' : 'sweep') : (z.rnd() < 0.5 ? 'slam' : 'grab') };
@@ -430,12 +464,23 @@ export function update(game, dt) {
       z.pos.y = w.heightAt(z.pos.x, z.pos.z);
       z.speedNow = sp;
 
-      // run over by the truck
-      const vb = v.body.position;
-      if (Math.hypot(vb.x - z.pos.x, vb.z - z.pos.z) < 2.3 && Math.abs(v.speed) > 4) {
+      // shoulder to shoulder, never inside each other
+      Z.grid.each(z.pos.x, z.pos.z, 1.6, o => {
+        if (o === z) return;
+        const ex = z.pos.x - o.pos.x, ez = z.pos.z - o.pos.z, min = 0.42 * (z.scale + o.scale), ed = Math.hypot(ex, ez);
+        if (ed < min && ed > 1e-4) { const k = (min - ed) / ed * Math.min(1, dt * 7); z.pos.x += ex * k; z.pos.z += ez * k; }
+      });
+      if (onFoot) { const ex = z.pos.x - target.x, ez = z.pos.z - target.z, ed = Math.hypot(ex, ez); if (ed < 0.75 && ed > 1e-4) { z.pos.x += ex / ed * (0.75 - ed); z.pos.z += ez / ed * (0.75 - ed); } }
+
+      // the car: a solid box, deadly when it moves fast; every body costs it some speed
+      const gap = v.gap(z.pos, _push);
+      if (gap < 0.3 && Math.abs(v.speed) <= 4) { z.pos.x += _push.x * (0.3 - gap); z.pos.z += _push.z * (0.3 - gap); }
+      if (gap < 0.35 && Math.abs(v.speed) > 4) {
+        const heavy = 1300 / (v.mass || 1300);
         z.vel.copy(v.velocity).multiplyScalar(0.8); z.vel.y = 0;
         z.hp = 0; die(game, z, v.velocity.clone().normalize(), false);
-        game.events.emit('impact', { strength: Math.min(1, Math.abs(v.speed) / 15), pos: z.pos.clone() });
+        game.events.emit('impact', { strength: Math.min(1, Math.abs(v.speed) / 15) * (0.15 + 0.3 * heavy), pos: z.pos.clone() });
+        v.velocity.multiplyScalar(1 - Math.min(0.2, 0.06 * heavy));
       }
 
       // groans now and then
@@ -450,11 +495,46 @@ export function update(game, dt) {
     g.rotation.set(0, z.heading, 0);
     updateTargets(z);
     updateEyes(z, dt);
+    if (z.g.visible) Z.crowd.draw(z.body, z.eyes.userData);
   }
+  Z.crowd.end(game);
+}
+
+// Eyes and ears of a horde member, a few times a second. Whoever notices you rouses its neighbours,
+// so alarm runs through the horde like a wave instead of switching everyone on at once.
+function sense(game, z, dist, onFoot, dt) {
+  const Z = game.zombies, H = z.horde;
+  if (z.alertIn >= 0 && z.state === 'wander') {
+    z.alertIn -= dt;
+    if (z.alertIn < 0) {
+      z.state = 'chase'; z.t = 0; z.lostT = Math.min(0, z.lostT); z.dashCD = 0.5 + z.rnd() * 2; H.mood = 'hunt'; H.urgent = true;
+      game.events.emit('zombie', { state: 'alert', type: z.type, pos: z.pos.clone() });
+      Z.grid.each(z.pos.x, z.pos.z, 14, o => { if (o.horde === H && o !== z) { const d = o.pos.distanceTo(z.pos); if (d < 14) Z.alert(o, 0.2 + d * 0.08 + o.rnd() * 0.3); } });
+    }
+  }
+  z.senseT -= dt;
+  if (z.senseT <= 0) {
+    z.senseT = 0.25 + z.rnd() * 0.15;
+    const p = game.player, v = game.vehicle, night = (game.weather?.daylight ?? 1) < 0.3, k = game.hordes.senses;
+    const loud = onFoot ? (p.running ? 16 : p.moving ? 7 : 2) : v.engine?.on ? 22 + 45 * (v.rpm || 0) : 3;
+    const far = (onFoot ? (night ? 30 + (p.torch?.intensity > 0 ? 14 : 0) : 48) : night ? (v.lightsOn ? 70 : 34) : 60) * k;
+    z.seen = dist < loud * Math.max(0.7, k);
+    if (!z.seen && dist < far) {
+      const t = onFoot ? p.position : v.body.position, a = Math.atan2(t.x - z.pos.x, t.z - z.pos.z) - z.heading;
+      z.seen = (dist < 8 || z.state !== 'wander' || Math.cos(a) > -0.3) && clearView(game.world, z.pos, t);
+    }
+    if (z.seen) Z.alert(z, 0.15 + z.rnd() * 0.5);
+  }
+  if (z.state === 'chase') { z.lostT = z.seen ? Math.min(0, z.lostT) : z.lostT + dt; if (z.lostT > 14 || dist > 190) { z.state = 'wander'; z.alertIn = -1; } }
+}
+function clearView(w, a, b) {
+  const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 4);
+  for (let i = 1; i < n; i++) { const k = i / n; if (a.y + 1.6 + (b.y - a.y) * k < w.heightAt(a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k) + 0.2) return false; }
+  return true;
 }
 
 function updateTargets(z) {
-  z.g.updateMatrixWorld(true);
+  z.g.updateMatrixWorld(true);                    // skeleton matrices for the crowd renderer and the hit spheres
   z.neck.getWorldPosition(z.headTarget.center); z.headTarget.center.y += 0.15 * z.scale;
   z.torso.getWorldPosition(z.bodyTarget.center); z.bodyTarget.center.y += 0.3 * z.scale;
   z.hips.getWorldPosition(z.legTarget.center); z.legTarget.center.y -= 0.4 * z.scale;

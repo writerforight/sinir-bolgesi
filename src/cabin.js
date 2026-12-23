@@ -82,11 +82,17 @@ export function update(game, dt) {
   const art = v.body.userData.art;
   const shakeAmp = E.cranking ? 0.006 : E.on ? 0.0016 * (1 + E.rough * 3) * (1 - v.rpm * 0.7) : 0;
   C.buzz = Math.sin(game.time * (E.cranking ? 74 : 97)) * shakeAmp;
-  if (art) art.rotation.z = C.buzz + E.load * 0.006;
+  if (art) {
+    art.rotation.z = C.buzz + E.load * 0.006;
+    if (art.userData.shell && art.userData.inside !== seen) { art.userData.inside = seen; for (const o of art.userData.shell) o.visible = !seen; for (const o of art.userData.hood) o.visible = seen; }
+  }
   C.frost += ((E.on ? clamp(0.85 - E.temp * 3, 0, 1) : 0.85) - C.frost) * dt * (E.on ? 0.12 : 0.004);
   if (!seen || dt <= 0) return;
 
-  C.root.position.copy(v.body.position); C.root.quaternion.copy(v.body.quaternion);
+  // the cab is modelled for the pickup: scale and move it to this vehicle's seat
+  const K = v.spec.cab;
+  C.root.quaternion.copy(v.body.quaternion); C.root.scale.setScalar(K.s);
+  C.root.position.set(K.x, K.y, K.z).applyQuaternion(v.body.quaternion).add(v.body.position);
   C.frame++;
 
   // acceleration felt in the cab (drives head, pendant)
@@ -149,7 +155,8 @@ function placeCamera(game, dt) {
   const yaw = C.yaw + C.turn, lean = Math.max(0, Math.abs(yaw) - 1.2) * 0.14;             // lean aside to look back
   a.copy(EYE).add(C.head);
   a.x += (1 - t) * -0.5 + Math.sign(yaw) * -lean * 0.4; a.y += (1 - t) * 0.12 + C.buzz * 0.25; a.z += (1 - t) * 0.12 - lean;
-  cam.position.copy(a).applyQuaternion(v.body.quaternion).add(v.body.position);
+  const K = v.spec.cab;
+  cam.position.copy(a).multiplyScalar(K.s).add(b.set(K.x, K.y, K.z)).applyQuaternion(v.body.quaternion).add(v.body.position);
   e3.set(C.pitch - 0.15 - C.glance * 0.26 + C.head.z * 0.5, yaw - C.glance * 0.12, -C.head.x * 0.7 + C.buzz * 0.4, 'YXZ');
   cam.quaternion.copy(v.body.quaternion).multiply(q.setFromEuler(e3));
   const fov = (game.settings?.fov ?? 60) + 6 + Math.min(6, Math.abs(v.speed) * 0.2);
@@ -276,7 +283,7 @@ function mirror(C, game) {
   C.mats.mirror.color.setScalar(live ? 0.95 : 0.25);
   if (!live || C.frame % 5) return;
   const v = game.vehicle, r = game.renderer, cam = C.rearCam, shadows = r.shadowMap.autoUpdate, flakes = game.snowfall?.pts, was = flakes?.visible;
-  cam.position.set(0, 0.6, 0.4).applyQuaternion(v.body.quaternion).add(v.body.position);
+  cam.position.set(0, 0.6 + v.spec.cab.y, v.half.z - 1.8).applyQuaternion(v.body.quaternion).add(v.body.position);
   cam.quaternion.copy(v.body.quaternion).multiply(q.setFromEuler(e3.set(-0.06, Math.PI, 0, 'YXZ')));
   C.root.visible = false; if (flakes) flakes.visible = false; r.shadowMap.autoUpdate = false;
   try { r.setRenderTarget(C.rearRT); r.render(game.scene, cam); }

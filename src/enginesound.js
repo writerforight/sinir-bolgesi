@@ -63,7 +63,7 @@ const to = (param, v, t = 0.06) => param.setTargetAtTime(v, A.ctx.currentTime, t
 export function update(game) {
   if (!A) return;
   const v = game.vehicle, e = v.engine, p = game.player;
-  A.node.port.postMessage({ rpm: e.rpm, load: e.load, fire: e.on ? 1 : 0, starter: e.cranking ? 1 : 0, rough: e.rough, temp: e.temp });
+  A.node.port.postMessage({ rpm: e.rpm, load: e.load, fire: e.on ? 1 : 0, starter: e.cranking ? 1 : 0, rough: e.rough, temp: e.temp, profile: v.spec?.profile });
   const inside = !p?.onFoot && p?.cockpit;
   const dist = p?.onFoot ? _p.copy(p.position).distanceTo(v.body.position) : 0;
   const quiet = game.paused || document.hidden ? 0 : 1, vol = game.settings?.volume?.engine ?? 1;

@@ -17,7 +17,7 @@ Claude ve ChatGPT'nin birlikte geliştirdiği prototip (iş bölümü: `durum.js
 | T | kontak: basılı tut = marş, motor çalışırken = kapat |
 | Boşluk | el freni (drift) |
 | L / H | farlar / korna |
-| F | araçtan in / bin |
+| F | araçtan in / bin (yakınında durduğun herhangi bir araca) |
 | Sağ tık (basılı) | nişan → biraz tutunca dürbün |
 | Sol tık | ateş / balta savur |
 | 1–5, tekerlek | silah: av tüfeği (dürbün), pompalı, tabanca, arbalet (sessiz), balta |
@@ -36,6 +36,8 @@ Claude ve ChatGPT'nin birlikte geliştirdiği prototip (iş bölümü: `durum.js
 - Yayayken üşürsün; araç, kulübe ve kamp ateşi ısıtır. Gece ve fırtına daha soğuk.
 - Geyik avla (dürbünle), karkasa E → et + post. Kamp ateşinde E → et pişir, sağlık.
 - Gece kurtlar dolaşır. Buz gölünde araç kayar. Fırtınada görüş ve tutuş düşer.
+- **Araçlar:** yol kenarında ve kulübelerin çevresinde küçük arabadan itfaiyeye kadar terk edilmiş araçlar durur, zamanla yenileri gelir. Her birinin kendi yakıtı ve hasarı var. Bıraktığın araç yerinde kalır, haritada görünür.
+- **Sürüler:** 8–18 zombilik gruplar dolaşır. Silah, korna ve motor sesi onları çeker; biri seni görürse hepsi gelir. Öldürdüklerin ölü kalır, sürü çok yavaş toparlanır.
 - Zombi modu: varsayılan olarak geceleri kardan çıkarlar (P menüsünden Her zaman / Kapalı). Kafadan tek atış, gövdeden üç; araçla ezilirler; silah sesi onları çeker; kamp ateşinin yakınında doğmazlar.
 - Dürbün sadece av tüfeğinde; diğer silahlarda sağ tık gez-arpacıktan nişan alır. Tüfek mermisi ve arbalet oku uçar ve düşer; arbalet oku karda kalır, E ile geri alınır. Balta ağaçtan odun keser.
 - Zombiler zifiri karanlık silüetlerdir; onları ancak parlayan gözlerinden seçersin. Göz rengi türü söyler: turuncu-kırmızı yürüyen, kan kırmızısı koşucu, iri turuncu iri, beyaz çığlıkçı, buz mavisi donmuş, zehir yeşili sürünen. Avlanırken gözleri parlar, dolanırken kısıktır. Hareketleri kendilerine özgü, iki tarzda: **Kukla** (koşucu, çığlıkçı, donmuş) görünmez iplerle çekiliyormuş gibi kare kare takılarak gelir, kafası omzuna düşmüş, bir kolu cansız sallanır, ani atılmalar yapar; vurulunca ipleri kesilmiş gibi çöker. **Yığın** (yürüyen, iri, sürünen) her adımda düşecekmiş gibi sendeler, kolları sarkaç gibi sallanır, balyoz gibi vurur ya da kucaklar gibi savurur; vurulunca dizlerine çöker, kafadan vurulursa ağaç gibi arkaya devrilir. Saldırgandırlar: 60 m'den görür, 130 m'den silah sesini duyar, yakında üstüne atılırlar.

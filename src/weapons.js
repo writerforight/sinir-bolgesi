@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { loadGuns, makeGun } from './gunAssets.js';
+import { repaint } from './viewmodel.js';
 
 // Weapon system: data-driven weapons, ballistic projectiles (rifle bullet, crossbow bolt fly and drop),
 // hitscan pellets (shotgun, pistol) and an axe. Keys 1–5 or the mouse wheel switch on foot.
@@ -54,18 +55,7 @@ function applyModels(game) {
   if (!W.build || !p) return;
   const id = W.current;
   // real CC0 gun models when loaded, otherwise the procedural ones
-  const fp = W.models[id + ':fp'] || (W.models[id + ':fp'] = makeGun(W.guns, id, true) || W.build(id, true));
-  const tp = W.models[id + ':tp'] || (W.models[id + ':tp'] = makeGun(W.guns, id, false) || W.build(id, false));
-  // first person: replace the default viewmodel's children with the weapon model
-  const vm = p.vm;
-  if (!vm.userData.defaultKids) vm.userData.defaultKids = [...vm.children];
-  for (const c of [...vm.children]) vm.remove(c);
-  vm.add(fp);
-  vm.userData.muzzle = fp.userData.muzzle || vm.userData.muzzle;
-  vm.userData.mag = fp.userData.mag || fp.userData.pump || new THREE.Object3D();
-  vm.userData.handL = fp.userData.handL || new THREE.Object3D();
-  vm.userData.sightHeight = fp.userData.sightHeight;
-  vm.userData.sightZ = fp.userData.sightZ;
+  const tp = W.models[id + ':tp'] || (W.models[id + ':tp'] = W.guns?.[id] ? repaint(makeGun(W.guns, id, false)) : W.build(id, false));
   // third person: swap the rifle group's content
   const rig = p.model.userData.rifle;
   if (!rig.userData.defaultKids) rig.userData.defaultKids = [...rig.children];
@@ -102,6 +92,7 @@ function fire(game) {
   const base = new THREE.Vector3(); cam.getWorldDirection(base);
   const spread = p.aiming || p.scoped ? d.spread : d.hipSpread;
   const muzzle = muzzlePos(game);
+  game.events.emit('fired', { weapon: W.current });
   let anyHit = false;
   for (let i = 0; i < d.pellets; i++) {
     const dir = base.clone();
@@ -182,8 +173,6 @@ export function update(game, dt) {
   }
   p.pumpT = Math.max(0, (p.pumpT || 0) - dt);
   p.swing = Math.max(0, (p.swing || 0) - dt * 3);
-  if (W.current === 'shotgun' && p.vm?.userData.mag) p.vm.userData.mag.position.z = Math.sin(Math.min(1, (0.5 - p.pumpT) / 0.5) * Math.PI) * 0.08;
-  if (W.current === 'axe' && p.vm) p.vm.rotation.x += Math.sin(p.swing * Math.PI) * 1.1;   // chop
 
   // ballistic projectiles
   for (let i = W.projectiles.length - 1; i >= 0; i--) {
@@ -248,7 +237,8 @@ function pickupBolts(game) {
 }
 
 function muzzlePos(game) {
-  const p = game.player, m = p.fps && p.vm?.visible ? p.vm.userData.muzzle : p.model.userData.muzzle;
+  const p = game.player, m = p.model.userData.muzzle;
+  if (p.fps && game.viewmodel?.rig) return game.viewmodel.muzzleWorld(new THREE.Vector3());
   return m ? m.getWorldPosition(new THREE.Vector3()) : game.camera.position.clone();
 }
 

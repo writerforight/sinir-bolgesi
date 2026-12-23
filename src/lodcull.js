@@ -11,5 +11,4 @@ export function update(game) {
   const c = game.camera.position;
   for (const s of game.military?.soldiers || []) tick(s.root, s.root.position.distanceTo(c));
   for (const n of game.npcs?.list || []) if (!n.riding) tick(n.obj, n.obj.position.distanceTo(c));
-  for (const z of game.zombies?.list || []) if (z.state !== 'dormant') tick(z.g, z.pos.distanceTo(c));
 }

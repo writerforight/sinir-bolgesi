@@ -1,85 +1,62 @@
 import * as THREE from 'three';
-import { GLTFLoader } from './loaders/GLTFLoader.js';
+import { CARS, REST, boxGap } from './carspecs.js';
+import { loadBodies, buildArt, buildWheel } from './carbody.js';
 
 // Raycast-suspension vehicle: one rigid body, four spring-damper wheels with tyre friction.
-const MASS = 1300;
-const HALF = new THREE.Vector3(1.05, 0.55, 2.2);            // body half-extents (for inertia)
-const INERTIA = new THREE.Vector3(
-  MASS / 3 * (HALF.y ** 2 + HALF.z ** 2),
-  MASS / 3 * (HALF.x ** 2 + HALF.z ** 2),
-  MASS / 3 * (HALF.x ** 2 + HALF.y ** 2),
-);
-const WHEEL_R = 0.42;
-const REST = 0.55;              // suspension rest length
+// Size, weight, engine and wheels come from carspecs.js; the numbers below are for REF_MASS and scale with it.
+const REF_MASS = 1300;
 const K_SPRING = 42000;
 const C_DAMP = 3800;
-const MU = 1.05;                // tyre grip on packed snow
-const ENGINE_F = 9500;
 const BRAKE_F = 14000;
-const MAX_STEER = 0.6;
 const GRAV = 9.81;
 const SUBSTEPS = 4;
 
-const MOUNTS = [               // local wheel mounts (x, y, z); front is -z
-  // aligned with the wheel arches of the CC0 pickup art (scale 2.35)
-  [-0.87, -0.1, -1.43, true], [0.87, -0.1, -1.43, true],
-  [-0.87, -0.1, 1.22, false], [0.87, -0.1, 1.22, false],
-];
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3();
 const _up = new THREE.Vector3(), _fwd = new THREE.Vector3(), _side = new THREE.Vector3(), _n = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _qi = new THREE.Quaternion();
 
-export function init(game) {
+// lamps and exhaust for the current body
+function dress(body, art, s) {
+  const head = new THREE.SpotLight('#ffe8c0', 40, 60, 0.55, 0.6, 1.4);
+  head.position.set(s.lamp.x, s.lamp.y, s.lamp.z);
+  head.target.position.set(0, s.lamp.y - 0.5, s.lamp.z - 10);
+  body.add(head, head.target);
+  const lamp = new THREE.MeshStandardMaterial({ color: '#fff6d8', emissive: '#ffe7a8', emissiveIntensity: 0.4 });
+  const tail = new THREE.MeshStandardMaterial({ color: '#ff3b2f', emissive: '#ff2010', emissiveIntensity: 0.4 });
+  for (const side of [-1, 1]) for (const [m, z] of [[lamp, s.lamp.z - 0.11], [tail, s.l / 2 - 0.01]]) {
+    if (!s.model) continue;                              // the pickup model has its own lamps painted on
+    const b = new THREE.Mesh(new THREE.BoxGeometry(s.w * 0.15, 0.13, 0.04), m); b.position.set(side * s.w * 0.36, s.lamp.y, z); body.add(b); art.userData.shell?.push(b);
+  }
+  Object.assign(body.userData, { art, head, lampMat: lamp, tailMat: tail, exhaust: new THREE.Vector3(s.exhaust.x, s.exhaust.y, s.exhaust.z) });
+}
+
+export async function init(game) {
   const { scene, world } = game;
   const body = buildTruck();
   scene.add(body);
-  // Replace the rough blockout with a compact CC0 pickup as soon as its local GLB is ready.
-  // Physics remains on the same body group, so loading the art cannot disturb the simulation.
-  const loader = new GLTFLoader();
-  loader.load('./assets/models/pickup-truck-cc0.glb', ({ scene: pickup }) => {
-    const art = new THREE.Group();
-    art.rotation.y = Math.PI;    // reverse the source's +Z nose to match the game's -Z forward axis
-    art.scale.setScalar(2.35);   // 1.89 m source length -> about 4.45 m in the world
-    art.position.y = 0;          // centred source mesh sits over the suspension body
-    art.add(pickup);
-    pickup.traverse(o => {
-      if (!o.isMesh) return;
-      cutOutWheels(o.geometry);   // the art's wheels are baked in; ours spin and travel with the suspension
-      o.castShadow = true;
-      o.receiveShadow = true;
-      if (o.material) { o.material.roughness = 0.72; o.material.metalness = 0.12; }
-    });
-    // Keep headlights and brake lamps from the imported mesh, while simulating the wheels separately.
-    body.clear();
-    body.add(art);
-    body.userData.art = art;
-
-    const head = new THREE.SpotLight('#ffe8c0', 40, 60, 0.55, 0.6, 1.4);
-    head.position.set(0, -0.25, -2.05);
-    head.target.position.set(0, -0.75, -12);
-    body.add(head, head.target);
-    const lamp = new THREE.MeshStandardMaterial({ color: '#fff6d8', emissive: '#ffe7a8', emissiveIntensity: 0.4 });
-    const tail = new THREE.MeshStandardMaterial({ color: '#ff3b2f', emissive: '#ff2010', emissiveIntensity: 0.4 });
-    body.userData.head = head; body.userData.lampMat = lamp; body.userData.tailMat = tail;
-    body.userData.exhaust = new THREE.Vector3(0.7, -0.55, 2.0);
-  }, undefined, error => console.error('Pickup GLB could not load; using built-in truck:', error));
-
-  const wheels = MOUNTS.map(([x, y, z, front]) => {
-    const mesh = buildWheel(x < 0);
-    scene.add(mesh);
-    return { local: new THREE.Vector3(x, y, z), front, mesh, spin: 0, compression: 0, prevComp: 0, onGround: false, slip: 0, worldPos: new THREE.Vector3(), load: 0 };
-  });
-
   const v = {
-    body, wheels,
+    body, wheels: [],
+    // turn into another vehicle: same object (every module keeps its reference), new body and physics
+    configure(kind, tint = 0) {
+      const s = CARS[kind];
+      Object.assign(v, { kind, tint, spec: s, half: s.half, mass: s.mass });
+      v.inertia = new THREE.Vector3(s.half.y ** 2 + s.half.z ** 2, s.half.x ** 2 + s.half.z ** 2, s.half.x ** 2 + s.half.y ** 2).multiplyScalar(s.mass / 3);
+      for (const w of v.wheels) scene.remove(w.mesh);
+      v.wheels = s.mounts.map(([x, y, z, front]) => { const mesh = buildWheel(s, x < 0); scene.add(mesh); return { local: new THREE.Vector3(x, y, z), front, mesh, spin: 0, compression: 0, prevComp: 0, onGround: false, slip: 0, worldPos: new THREE.Vector3(), load: 0 }; });
+      const art = buildArt(kind, tint);
+      if (art) { body.clear(); body.add(art); dress(body, art, s); }
+    },
+    settle() { v.velocity.set(0, 0, 0); v.angVel.set(0, 0, 0); v.throttle = v.steer = v.speed = 0; for (const w of v.wheels) w.compression = w.prevComp = 0.076; placeWheels(v); },
+    // distance from a point to the bodywork on the ground plane, and the way out
+    gap(p, out) { _fwd.set(0, 0, 1).applyQuaternion(body.quaternion); return boxGap(p.x, p.z, body.position.x, body.position.z, Math.atan2(_fwd.x, _fwd.z), v.half, out); },
     velocity: new THREE.Vector3(),
     angVel: new THREE.Vector3(),          // world space
     speed: 0, throttle: 0, steer: 0, brake: 0, handbrake: false, rpm: 0,
     airTime: 0,
     reset() {
       const p = body.position;
-      p.y = world.heightAt(p.x, p.z) + 1.6;
+      p.y = world.heightAt(p.x, p.z) + v.spec.H + 0.6;
       const yaw = new THREE.Euler().setFromQuaternion(body.quaternion, 'YXZ').y;
       body.quaternion.setFromEuler(new THREE.Euler(0, yaw, 0, 'YXZ'));
       v.velocity.set(0, 0, 0); v.angVel.set(0, 0, 0);
@@ -87,6 +64,8 @@ export function init(game) {
   };
   body.position.set(0, world.heightAt(0, 0) + 1.5, 0);
   game.vehicle = v;
+  await loadBodies();
+  v.configure('pickup');
   addEventListener('keydown', e => { if (e.code === 'KeyR' && !game.player?.onFoot) v.reset(); });
 }
 
@@ -107,7 +86,7 @@ export function update(game, dt) {
   v.brake = brake;
   v.handbrake = drive ? inp.down('Space') : true;
   const steerTarget = (left ? 1 : 0) - (right ? 1 : 0);
-  const steerLimit = MAX_STEER / (1 + Math.abs(v.speed) * 0.1);
+  const steerLimit = v.spec.steer / (1 + Math.abs(v.speed) * 0.1);
   v.steer += (steerTarget * steerLimit - v.steer) * Math.min(1, dt * (steerTarget ? 3.5 : 6));
 
   const h = dt / SUBSTEPS;
@@ -146,7 +125,8 @@ function step(game, v, world, h) {
   _fwd.set(0, 0, -1).applyQuaternion(q);
   _side.set(1, 0, 0).applyQuaternion(q);
 
-  const force = _f.set(0, -GRAV * MASS, 0);
+  const S = v.spec, m = S.mass, k = m / REF_MASS, WHEEL_R = S.wheelR;
+  const force = _f.set(0, -GRAV * m, 0);
   const torque = new THREE.Vector3();
   const driven = 4;                                    // 4x4
   for (const w of v.wheels) {
@@ -168,8 +148,8 @@ function step(game, v, world, h) {
 
     // suspension
     const compVel = (w.compression - w.prevComp) / h;
-    let susp = K_SPRING * w.compression + C_DAMP * compVel;
-    if (dist < -0.05) susp += (-dist) * K_SPRING * 4;   // bump stop
+    let susp = k * (K_SPRING * w.compression + C_DAMP * compVel);
+    if (dist < -0.05) susp += (-dist) * K_SPRING * 4 * k;   // bump stop
     susp = Math.max(0, susp);
     w.load = susp;
     const fSusp = _w.copy(_up).multiplyScalar(susp);
@@ -185,16 +165,16 @@ function step(game, v, world, h) {
     w.onRoad = road;
     const grip = (world.onIce?.(w.worldPos.x, w.worldPos.z) ? 0.22 : road ? 1.12 : 1) * (game.weather?.rutGrip ?? 1);
     w.onIce = grip < 1;
-    const maxGrip = MU * grip * susp * (v.handbrake && !w.front ? 0.45 : 1);
+    const maxGrip = S.mu * grip * susp * (v.handbrake && !w.front ? 0.45 : 1);
 
     // lateral: kill sideways velocity, limited by grip
-    let fLat = -vLat * 20000 * (w.onIce ? 0.3 : 1);
+    let fLat = -vLat * 20000 * k * (w.onIce ? 0.3 : 1);
     // longitudinal: engine, brakes, rolling resistance
     let fLong = 0;
-    if (v.throttle) fLong += (ENGINE_F / driven) * (v.enginePower ?? 1) * (v.drivePower ?? 1) * v.throttle * Math.max(0.25, 1 - Math.abs(v.speed) / 38);
-    if (v.brake) fLong -= Math.sign(vLong) * Math.min(BRAKE_F / 4, Math.abs(vLong) * 6000);
-    if (v.handbrake && !w.front) fLong -= Math.sign(vLong) * Math.min(BRAKE_F / 3, Math.abs(vLong) * 4000);
-    fLong -= vLong * (w.onRoad ? 22 : w.onIce ? 15 : 85);   // packed road rolls easy, deep snow drags
+    if (v.throttle) fLong += (S.engine / driven) * (v.enginePower ?? 1) * (v.drivePower ?? 1) * v.throttle * Math.max(0.25, 1 - Math.abs(v.speed) / S.vmax);
+    if (v.brake) fLong -= Math.sign(vLong) * k * Math.min(BRAKE_F / 4, Math.abs(vLong) * 6000);
+    if (v.handbrake && !w.front) fLong -= Math.sign(vLong) * k * Math.min(BRAKE_F / 3, Math.abs(vLong) * 4000);
+    fLong -= k * vLong * (w.onRoad ? 22 : w.onIce ? 15 : 85);   // packed road rolls easy, deep snow drags
     const total = Math.hypot(fLat, fLong);
     if (total > maxGrip) {
       w.slip = Math.max(w.slip, Math.min(1, (total - maxGrip) / maxGrip));
@@ -205,6 +185,7 @@ function step(game, v, world, h) {
 
     force.add(fSusp);
     torque.add(_r.clone().cross(fSusp));
+    if (S.arm < 1) torque.addScaledVector(_fwd, fLat * (1 - S.arm) * _r.dot(_up) * _side.dot(wheelSide));   // tall bodies: cornering tips them less
     w.spinRate = vLong / WHEEL_R;
   }
 
@@ -212,16 +193,16 @@ function step(game, v, world, h) {
   force.addScaledVector(v.velocity, -v.velocity.length() * 1.2);
 
   // integrate linear
-  v.velocity.addScaledVector(force, h / MASS);
+  v.velocity.addScaledVector(force, h / m);
   p.addScaledVector(v.velocity, h);
 
   // integrate angular in body frame
   _qi.copy(q).invert();
   const tLocal = torque.applyQuaternion(_qi);
   const wLocal = v.angVel.clone().applyQuaternion(_qi);
-  wLocal.x += tLocal.x / INERTIA.x * h;
-  wLocal.y += tLocal.y / INERTIA.y * h;
-  wLocal.z += tLocal.z / INERTIA.z * h;
+  wLocal.x += tLocal.x / v.inertia.x * h;
+  wLocal.y += tLocal.y / v.inertia.y * h;
+  wLocal.z += tLocal.z / v.inertia.z * h;
   wLocal.multiplyScalar(1 - 1.2 * h);                 // angular damping
   v.angVel.copy(wLocal.applyQuaternion(q));
   const ang = v.angVel.length();
@@ -232,7 +213,7 @@ function step(game, v, world, h) {
 
   // body never sinks into the ground (corners)
   for (const cx of [-1, 1]) for (const cz of [-1, 1]) {
-    const c = new THREE.Vector3(cx * 1.0, -0.35, cz * 2.1).applyQuaternion(q).add(p);
+    const c = new THREE.Vector3(cx * S.half.x * 0.95, 0.64 - S.H, cz * S.half.z * 0.955).applyQuaternion(q).add(p);
     const g = world.heightAt(c.x, c.z);
     if (c.y < g) {
       const pen = g - c.y;
@@ -249,10 +230,14 @@ function collide(game, v, world) {
   const p = v.body.position;
   const half = world.size / 2 - 8;
   for (const k of ['x', 'z']) if (Math.abs(p[k]) > half) { p[k] = Math.sign(p[k]) * half; v.velocity[k] *= -0.3; }
-  for (const t of world.collidersNear(p.x, p.z)) {
-    const dx = p.x - t.x, dz = p.z - t.z;
-    const d = Math.hypot(dx, dz), min = t.r + 1.4;
-    if (d < min && d > 1e-4) {
+  // the hull is a row of circles along the car, so long vehicles do not cut through trees
+  const hx = v.half.x + 0.12, hz = v.half.z, n = Math.max(2, Math.ceil(hz / hx)), yaw = Math.atan2(_fwd.x, _fwd.z);
+  for (let i = 0; i < n; i++) {
+    const s = (i / (n - 1) * 2 - 1) * (hz - hx * 0.8), ox = Math.sin(yaw) * s, oz = Math.cos(yaw) * s;
+    for (const t of world.collidersNear(p.x + ox, p.z + oz)) {
+      const dx = p.x + ox - t.x, dz = p.z + oz - t.z;
+      const d = Math.hypot(dx, dz), min = t.r + hx;
+      if (d >= min || d < 1e-4) continue;
       const nx = dx / d, nz = dz / d;
       p.x += nx * (min - d); p.z += nz * (min - d);
       const vn = v.velocity.x * nx + v.velocity.z * nz;
@@ -277,23 +262,6 @@ function placeWheels(v, dt = 0) {
     if (w.front) w.mesh.quaternion.multiply(_q.setFromAxisAngle(_v.set(0, 1, 0), v.steer));
     w.mesh.quaternion.multiply(_q.setFromAxisAngle(_v.set(1, 0, 0), -w.spin));
   }
-}
-
-// Remove the tyre/rim triangles from the merged pickup mesh (source units, before scaling).
-function cutOutWheels(geo) {
-  const centres = [[-0.517], [0.608]], R = 0.19, X = 0.29, YC = -0.24;
-  const pos = geo.attributes.position, idx = geo.index;
-  if (!idx) return;
-  const keep = [];
-  const a = idx.array;
-  for (let t = 0; t < a.length; t += 3) {
-    let cx = 0, cy = 0, cz = 0;
-    for (let k = 0; k < 3; k++) { cx += pos.getX(a[t + k]); cy += pos.getY(a[t + k]); cz += pos.getZ(a[t + k]); }
-    cx /= 3; cy /= 3; cz /= 3;
-    const inWheel = Math.abs(cx) > X && centres.some(([zc]) => Math.hypot(cy - YC, cz - zc) < R);
-    if (!inWheel) keep.push(a[t], a[t + 1], a[t + 2]);
-  }
-  geo.setIndex(keep);
 }
 
 // ---------- models ----------
@@ -345,26 +313,3 @@ function buildTruck() {
   return g;
 }
 
-function buildWheel(leftSide) {
-  const g = new THREE.Group();
-  const tyre = new THREE.Mesh(new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.38, 10), new THREE.MeshStandardMaterial({ color: '#1e2024', flatShading: true, roughness: 0.95 }));
-  tyre.rotation.z = Math.PI / 2;
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.4, 6), new THREE.MeshStandardMaterial({ color: '#b8bcc2', flatShading: true, metalness: 0.6, roughness: 0.4 }));
-  hub.rotation.z = Math.PI / 2;
-  g.add(tyre, hub);
-  // tread blocks make the spin readable
-  const blockM = new THREE.MeshStandardMaterial({ color: '#2c2f34', flatShading: true });
-  for (let i = 0; i < 10; i++) {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.09, 0.16), blockM);
-    const a = (i / 10) * Math.PI * 2;
-    b.position.set(0, Math.cos(a) * WHEEL_R, Math.sin(a) * WHEEL_R);
-    b.rotation.x = -a;
-    g.add(b);
-  }
-  // hub bolts mark rotation on the outside face
-  const bolt = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.08), new THREE.MeshStandardMaterial({ color: '#555a60' }));
-  bolt.position.set(leftSide ? -0.21 : 0.21, 0.12, 0);
-  g.add(bolt);
-  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  return g;
-}

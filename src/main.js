@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // Modules load in this order. Each exports init(game) and optionally update(game, dt).
 // A module that fails to load is skipped, so one broken file does not stop the game.
-const MODULES = ['animstyle', 'world', 'landmarks', 'poi', 'weather', 'aurora', 'skyfx', 'vehicle', 'drivetrain', 'player', 'weapons', 'tracks', 'survival', 'cabin', 'camera', 'hud', 'compass', 'camp', 'npcs', 'trader', 'campgrow', 'map', 'wildlife', 'zombies', 'military', 'lore', 'birds', 'particles', 'snowfall', 'treefx', 'lightshafts', 'weaponbar', 'vehicledamage', 'frostfx', 'drift', 'save', 'menu', 'hordes', 'traffic', 'postfx', 'samples', 'lodcull', 'audio', 'enginesound'];
+const MODULES = ['animstyle', 'world', 'landmarks', 'poi', 'weather', 'aurora', 'skyfx', 'vehicle', 'drivetrain', 'player', 'weapons', 'tracks', 'survival', 'cabin', 'camera', 'viewmodel', 'hud', 'compass', 'camp', 'npcs', 'trader', 'campgrow', 'map', 'wildlife', 'zombies', 'military', 'lore', 'birds', 'particles', 'snowfall', 'treefx', 'lightshafts', 'weaponbar', 'vehicledamage', 'frostfx', 'drift', 'hordes', 'garage', 'save', 'menu', 'traffic', 'postfx', 'samples', 'lodcull', 'audio', 'zombieaudio', 'enginesound'];
 
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });

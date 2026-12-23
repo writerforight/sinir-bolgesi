@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { loadLibrary, makeCharacter, addProps, PALETTES } from './charanim.js';
+import { PoseLayer, reach } from './posefix.js';
 
 // On-foot player: F enters/leaves the truck, WASD walk (Shift run), mouse look (pointer lock),
 // right mouse aims, left mouse fires the rifle, R reloads.
@@ -47,6 +48,9 @@ export function init(game) {
     ch.bones.handR.add(rig);
     rig.position.set(0.02, 0.09, 0.04); rig.rotation.set(Math.PI / 2, 0, Math.PI);
     p.rig = ch;
+    const named = n => ch.root.getObjectByName('DEF-' + n);
+    ch.arms = { upR: named('upper_armR'), foR: named('forearmR'), haR: named('handR'), upL: named('upper_armL'), foL: named('forearmL'), haL: named('handL') };
+    ch.pose = new PoseLayer([ch.bones.chest, ...Object.values(ch.arms)]);
     const A = ch.animator;
     A.setBase('Idle_Loop');
     game.events.on('shot', e => { if (!e.npc && !e.quiet && p.onFoot) A.play('Pistol_Shoot', { speed: 1.4 }); });
@@ -73,11 +77,7 @@ export function init(game) {
   const tip = document.createElement('div');
   tip.id = 'enter-tip';
   document.body.appendChild(tip);
-  const scope = document.createElement('div');
-  scope.id = 'scope';
-  scope.innerHTML = '<div class="ring"></div><div class="h"></div><div class="v"></div><div class="dot"></div>';
-  document.body.appendChild(scope);
-  p.ui = { cross, ammoEl, tip, scope };
+  p.ui = { cross, ammoEl, tip };
 
   // muzzle flash
   const flash = new THREE.PointLight('#ffcf80', 0, 12, 2);
@@ -103,12 +103,7 @@ export function init(game) {
   scene.add(tracer);
   p.tracer = tracer;
 
-  // first-person viewmodel: rifle + mittens, parented to the camera
-  scene.add(game.camera);
-  const vm = buildViewmodel();
-  vm.visible = false;
-  game.camera.add(vm);
-  p.vm = vm;
+  // the first-person weapon lives in its own scene: viewmodel.js
   game.events.on('playerHurt', () => { p.flinch = 1; });
 
   const canvas = game.renderer.domElement;
@@ -142,7 +137,7 @@ function toggleVehicle(game) {
   if (!p.onFoot) {
     if (Math.abs(v.speed) > 4) return;                // no jumping out at speed
     // step out on the driver's (left) side
-    _o.set(-2.0, 0, -0.1).applyQuaternion(v.body.quaternion).add(v.body.position);
+    _o.set(-v.half.x - 0.9, 0, v.spec.cab.z).applyQuaternion(v.body.quaternion).add(v.body.position);
     p.position.set(_o.x, w.heightAt(_o.x, _o.z), _o.z);
     p.yaw = new THREE.Euler().setFromQuaternion(v.body.quaternion, 'YXZ').y;
     p.pitch = 0.15;
@@ -151,7 +146,9 @@ function toggleVehicle(game) {
     game.focus = p.model;
     game.events.emit('exitVehicle', {});
   } else {
-    if (p.position.distanceTo(v.body.position) > 4.5) return;
+    const other = game.garage?.nearest(p.position), gap = v.gap(p.position);
+    if (other && other.gap < gap) game.garage.take(other.slot);
+    else if (gap > 2.2) return;
     p.onFoot = false; p.aiming = false;
     p.model.visible = false;
     game.focus = v.body;
@@ -206,8 +203,7 @@ function fire(game) {
 }
 
 function muzzle(p) {
-  const src = p.fps && p.vm?.visible ? p.vm.userData.muzzle : p.model.userData.muzzle;
-  return src.getWorldPosition(new THREE.Vector3());
+  return p.model.userData.muzzle.getWorldPosition(new THREE.Vector3());
 }
 
 function raySphere(o, d, c, r) {
@@ -269,8 +265,14 @@ export function update(game, dt) {
   hurtEl.classList.toggle('down', p.downed > 0);
 
   // UI
-  const near = !p.onFoot ? Math.abs(game.vehicle.speed) < 4 : p.position.distanceTo(game.vehicle.body.position) < 4.5;
-  p.ui.tip.textContent = game.started && near ? (p.onFoot ? 'F: araca bin' : 'F: araçtan in') : '';
+  let tip = '';
+  if (game.started && !p.onFoot) tip = Math.abs(game.vehicle.speed) < 4 ? 'F: araçtan in' : '';
+  else if (game.started) {
+    const own = game.vehicle.gap(p.position), o = game.garage?.nearest(p.position);
+    if (o && o.gap < own) tip = `F: ${o.slot.spec.name.toLocaleLowerCase('tr')} · yakıt %${Math.round(o.slot.car.fuel)}`;
+    else if (own < 2.2) tip = 'F: araca bin';
+  }
+  if (p.ui.tip.textContent !== tip) p.ui.tip.textContent = tip;
   p.ui.cross.style.display = p.onFoot ? 'block' : 'none';
   p.ui.cross.className = p.aiming ? 'aim' : '';
   p.ui.ammoEl.style.display = p.onFoot ? 'block' : 'none';
@@ -281,14 +283,11 @@ export function update(game, dt) {
   p.aimTime = p.aiming && p.onFoot ? (p.aimTime || 0) + dt : 0;
   const wdef = game.weapons?.def;
   const hasScope = !wdef || !!wdef.scope;
-  p.scoped = p.fps && hasScope && p.aimTime > 0.3 && p.reloading <= 0;   // scope only in first person
-  // weapons without a scope aim down the iron sights: first person while the right button is held
-  p.ironsight = false;                          // third person keeps an over-the-shoulder aim (no forced FPS)
-  p.fpsView = p.fps || p.ironsight;
+  p.scoped = p.fps && hasScope && p.aiming && (game.viewmodel?.ads ?? 1) > 0.9 && p.reloading <= 0;   // eye behind the glass
+  p.fpsView = p.fps;                            // third person keeps an over-the-shoulder aim (no forced FPS)
   p.model.visible = p.onFoot && (p.downed > 0 || (!p.scoped && !p.fpsView));
-  p.vm.visible = p.onFoot && p.fpsView && !p.scoped && p.downed <= 0;
-  p.ui.scope.style.display = p.scoped ? 'block' : 'none';
-  p.ui.cross.style.visibility = p.scoped ? 'hidden' : 'visible';
+  const sights = p.fps && p.aiming && !game.weapons?.def.melee && p.reloading <= 0;
+  p.ui.cross.style.visibility = sights ? 'hidden' : 'visible';   // aim with the sights, not a painted cross
 
   // head torch on at dusk/night while on foot
   const day = game.weather?.daylight ?? 1;
@@ -327,9 +326,8 @@ export function update(game, dt) {
       if (d < min && d > 1e-4) { p.position.x += dx / d * (min - d); p.position.z += dz / d * (min - d); }
     }
     // the truck is solid too
-    const vb = game.vehicle.body.position;
-    const dx = p.position.x - vb.x, dz = p.position.z - vb.z, d = Math.hypot(dx, dz);
-    if (d < 2.2 && d > 1e-4) { p.position.x += dx / d * (2.2 - d); p.position.z += dz / d * (2.2 - d); }
+    const out = { x: 0, z: 0 }, g = game.vehicle.gap(p.position, out);
+    if (g < 0.4) { p.position.x += out.x * (0.4 - g); p.position.z += out.z * (0.4 - g); }
   }
   p.moveDir = _d.clone();
   const half = w.size / 2 - 6;
@@ -346,7 +344,9 @@ export function update(game, dt) {
   const adt = game.anim ? game.anim.gate(p, dt) : dt;   // stepped poses in the stop-motion styles
   if (p.rig) animateRig(p, game, dt, adt);
   else if (adt) animateBody(p, adt);
-  animateViewmodel(p, game, dt);
+  // walking phase drives the first-person head and weapon bob
+  p.breath += dt * (p.running ? 4.5 : 1.6);
+  if (p.rig) { if (p.moving) p.walkPhase += dt * (p.running ? 11 : 7.5); else p.walkPhase += (Math.round(p.walkPhase / 6.2832) * 6.2832 - p.walkPhase) * Math.min(1, dt * 8); }
   if (p.moving) {
     p.stepAcc += dt * (p.running ? 11 : 7.5) / Math.PI;
     if (p.stepAcc >= 1) { p.stepAcc -= 1; game.events.emit('step', { running: p.running, pos: p.position.clone() }); }
@@ -376,7 +376,7 @@ function animateRig(p, game, dt, adt) {
   // upper body: weapon pose (unless sprinting freely or in the air)
   const free = (speed > 5 && !p.aiming) || !p.grounded || p.downed > 0;
   A.setUpper(free ? null : armed ? (p.aiming ? 'Pistol_Aim_Neutral' : 'Pistol_Idle_Loop') : axe ? 'Sword_Idle' : (speed > 0 ? null : null));
-  if (adt) A.update(adt);
+  p.rig.pose.begin(adt ? () => A.update(adt) : null);     // always start from the clean animated pose
   // bend the spine with the look pitch while holding a weapon (after the clips have posed it)
   if (!free && armed) {
     const chest = p.rig.bones.chest;
@@ -413,9 +413,7 @@ const _grip = new THREE.Vector3(), _fore = new THREE.Vector3(), _poleR = new THR
 const _wq = new THREE.Quaternion();
 const GUN_BOX = { zmin: -0.5, zmax: 0.4, ymin: -0.12, ymax: 0.08 };
 function shoulderGun(p, game, gun) {
-  const m = p.model, R = p.rig;
-  if (!R.byName) { R.byName = {}; R.root.traverse(o => { if (o.isBone) R.byName[o.name] = o; }); }
-  const B = R.byName, upR = B['DEF-upper_armR'], foR = B['DEF-forearmR'], haR = B['DEF-handR'], upL = B['DEF-upper_armL'], foL = B['DEF-forearmL'], haL = B['DEF-handL'];
+  const m = p.model, R = p.rig, { upR, foR, haR, upL, foL, haL } = R.arms;
   if (!upR || !upL) return;
   m.updateMatrixWorld(true);
   const box = gun.children[0]?.userData.box || GUN_BOX;
@@ -439,37 +437,8 @@ function shoulderGun(p, game, gun) {
   _rt.set(1, 0, 0).applyQuaternion(m.getWorldQuaternion(_wq));             // character's right
   _poleR.copy(_s).addScaledVector(_rt, 0.35); _poleR.y -= 0.6;
   upL.getWorldPosition(_poleL).addScaledVector(_rt, -0.35); _poleL.y -= 0.6;
-  ik2(upR, foR, haR, _grip, _poleR);
-  ik2(upL, foL, haL, _fore, _poleL);
-}
-
-// analytic two-bone IK (upper arm, forearm, hand) towards target, bending in the plane of the pole point
-const _ia = new THREE.Vector3(), _ib = new THREE.Vector3(), _ic = new THREE.Vector3(), _iac = new THREE.Vector3(), _iab = new THREE.Vector3();
-const _iba = new THREE.Vector3(), _ibc = new THREE.Vector3(), _iat = new THREE.Vector3(), _ipd = new THREE.Vector3(), _ax0 = new THREE.Vector3(), _ax1 = new THREE.Vector3();
-const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qr = new THREE.Quaternion(), _qi = new THREE.Quaternion();
-const acosC = x => Math.acos(Math.max(-1, Math.min(1, x)));
-function ik2(a, b, c, t, pole) {
-  a.updateWorldMatrix(true, true);
-  a.getWorldPosition(_ia); b.getWorldPosition(_ib); c.getWorldPosition(_ic);
-  const lab = _ia.distanceTo(_ib), lcb = _ib.distanceTo(_ic);
-  const lat = Math.max(0.01, Math.min(lab + lcb - 0.005, _ia.distanceTo(t)));
-  _iac.subVectors(_ic, _ia).normalize(); _iab.subVectors(_ib, _ia).normalize();
-  _iba.subVectors(_ia, _ib).normalize(); _ibc.subVectors(_ic, _ib).normalize(); _iat.subVectors(t, _ia).normalize();
-  const ac_ab0 = acosC(_iac.dot(_iab)), ba_bc0 = acosC(_iba.dot(_ibc)), ac_at0 = acosC(_iac.dot(_iat));
-  const ac_ab1 = acosC((lcb * lcb - lab * lab - lat * lat) / (-2 * lab * lat)), ba_bc1 = acosC((lat * lat - lab * lab - lcb * lcb) / (-2 * lab * lcb));
-  _ipd.subVectors(pole, _ia);
-  _ax0.crossVectors(_iac, _ipd).normalize();
-  _ax1.crossVectors(_iac, _iat); if (_ax1.lengthSq() < 1e-10) _ax1.copy(_ax0); _ax1.normalize();
-  a.getWorldQuaternion(_qa); b.getWorldQuaternion(_qb);
-  const rot = (bone, gq, axis, ang) => {           // apply a world-space rotation to a bone: local = local * inv(g) * r * g
-    _qr.setFromAxisAngle(axis, ang);
-    _qi.copy(gq).invert().multiply(_qr).multiply(gq);
-    bone.quaternion.multiply(_qi);
-  };
-  rot(a, _qa, _ax0, ac_ab1 - ac_ab0);
-  rot(b, _qb, _ax0, ba_bc1 - ba_bc0);
-  rot(a, _qa, _ax1, ac_at0);
-  a.updateWorldMatrix(false, true);
+  reach(upR, foR, haR, _grip, _poleR);
+  reach(upL, foL, haL, _fore, _poleL);
 }
 
 // --- third-person body animation: breathing, gait, lean, recoil, reload, flinch ---
@@ -483,7 +452,6 @@ function animateBody(p, dt) {
   if (p.moving) p.walkPhase += dt * rate; else p.walkPhase *= 1 - Math.min(1, dt * 8);
   const amp = p.moving ? (p.running ? 0.9 : 0.55) : 0;
   const sw = Math.sin(p.walkPhase) * amp;
-  p.breath += dt * (p.running ? 4.5 : 1.6);
   p.kick = Math.max(0, p.kick - dt * 5);
   p.flinch = Math.max(0, p.flinch - dt * 3);
   // lean into turns and forward when running
@@ -514,64 +482,6 @@ function animateBody(p, dt) {
   u.rifle.rotation.x = (p.aiming ? p.pitch : 0.08) - p.kick * 0.2 + rl * 0.35;
   u.rifle.rotation.z = rl * 0.5;
   u.rifle.position.set(0, 0.14 - rl * 0.06, -0.24 + p.kick * 0.06);
-}
-
-// --- first-person viewmodel: bob, sway, recoil, aim, reload ---
-const swayV = new THREE.Vector2();
-function animateViewmodel(p, game, dt) {
-  const vm = p.vm;
-  // decay mouse input into a lagging sway
-  swayV.x += (THREE.MathUtils.clamp(-p.lookDX * 0.0009, -0.06, 0.06) - swayV.x) * Math.min(1, dt * 8);
-  swayV.y += (THREE.MathUtils.clamp(p.lookDY * 0.0009, -0.06, 0.06) - swayV.y) * Math.min(1, dt * 8);
-  p.lookDX = 0; p.lookDY = 0;
-  if (!vm.visible) return;
-  const ads = p.aiming ? 1 : 0;
-  vm.userData.ads = (vm.userData.ads || 0) + (ads - (vm.userData.ads || 0)) * Math.min(1, dt * 10);
-  const a = vm.userData.ads;
-  const amp = p.moving ? (p.running ? 1 : 0.5) : 0;
-  const bobX = Math.sin(p.walkPhase * 0.5) * 0.025 * amp * (1 - a * 0.8);
-  const bobY = -Math.abs(Math.cos(p.walkPhase * 0.5)) * 0.02 * amp * (1 - a * 0.8) + Math.sin(p.breath) * 0.003;
-  const rl = p.reloading > 0 ? Math.sin((1 - p.reloading / (p.reloadTotal || RELOAD_TIME)) * Math.PI) : 0;
-  // hip position (right, low) → aim position (centred under the eye)
-  vm.position.set(
-    THREE.MathUtils.lerp(0.22, 0, a) + bobX + swayV.x,
-    THREE.MathUtils.lerp(-0.24, -(vm.userData.sightHeight ?? 0.105), a) + bobY + swayV.y - rl * 0.12 + (p.running ? -0.04 : 0),
-    THREE.MathUtils.lerp(-0.42, -(0.26 + (vm.userData.sightZ ?? 0.04)), a) + p.kick * 0.09);   // rear sight ~26 cm ahead of the eye
-  vm.rotation.set(p.kick * 0.22 + rl * 0.5 + swayV.y * 2, swayV.x * 2 + (p.running ? 0.5 : 0), rl * 0.9 + (p.running ? 0.35 : 0));
-  // the left mitten leaves the foregrip during the reload
-  vm.userData.handL.position.set(-0.06 - rl * 0.1, -0.06 - rl * 0.16, -0.35 + rl * 0.2);
-  vm.userData.mag.position.y = -0.07 - rl * 0.12;
-  vm.userData.mag.visible = !(p.reloading > RELOAD_TIME * 0.45 && p.reloading < RELOAD_TIME * 0.8);
-  // fov: a little wider when running, narrower when aiming (the scope takes over after a moment)
-  const cam = game.camera, fov = a > 0.5 ? 48 : p.running ? 78 : 72;
-  if (!p.scoped && Math.abs(cam.fov - fov) > 0.05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 10); cam.updateProjectionMatrix(); }
-}
-
-function buildViewmodel() {
-  const g = new THREE.Group();
-  const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.8, ...o });
-  const wood = M('#6b4528'), steel = M('#33363b', { metalness: 0.6, roughness: 0.35 }), mitt = M('#323a43'), sleeve = M('#d96a2b');
-  const add = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; g.add(m); return m; };
-  add(new THREE.BoxGeometry(0.06, 0.1, 0.42), wood, 0, -0.04, 0.12);                                  // stock
-  add(new THREE.BoxGeometry(0.055, 0.07, 0.34), wood, 0, -0.03, -0.25);                               // fore-end
-  add(new THREE.CylinderGeometry(0.014, 0.016, 0.62, 8), steel, 0, 0.0, -0.45, Math.PI / 2);         // barrel
-  add(new THREE.BoxGeometry(0.06, 0.06, 0.2), steel, 0, 0.01, -0.04);                                 // receiver
-  add(new THREE.CylinderGeometry(0.026, 0.026, 0.26, 10), steel, 0, 0.075, -0.06, Math.PI / 2);      // scope tube
-  add(new THREE.CylinderGeometry(0.034, 0.03, 0.05, 10), steel, 0, 0.075, -0.2, Math.PI / 2);        // objective bell
-  add(new THREE.CylinderGeometry(0.031, 0.028, 0.04, 10), steel, 0, 0.075, 0.08, Math.PI / 2);       // eyepiece
-  const bolt = add(new THREE.CylinderGeometry(0.008, 0.008, 0.07, 6), steel, 0.045, 0.02, 0.02); bolt.rotation.z = Math.PI / 2;
-  add(new THREE.SphereGeometry(0.014, 6, 4), steel, 0.08, 0.02, 0.02);                                // bolt knob
-  const mag = add(new THREE.BoxGeometry(0.04, 0.07, 0.08), steel, 0, -0.07, -0.02);
-  // right mitten on the grip, sleeve going back to the shoulder
-  const handR = add(new THREE.IcosahedronGeometry(0.045, 0), mitt, 0.03, -0.07, 0.07);
-  const armR = add(new THREE.CylinderGeometry(0.035, 0.045, 0.35, 7), sleeve, 0.09, -0.15, 0.24, Math.PI / 2 - 0.55); armR.rotation.z = 0.35;
-  // left mitten under the fore-end
-  const handL = add(new THREE.IcosahedronGeometry(0.045, 0), mitt, -0.06, -0.06, -0.35);
-  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.45, 7), sleeve); armL.position.set(-0.1, -0.12, 0.2); armL.rotation.set(Math.PI / 2 - 0.55, 0, -0.55); handL.add(armL);
-  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, -0.78); g.add(muzzle);
-  g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.renderOrder = 10; } });
-  g.userData = { muzzle, mag, handL, handR, armR };
-  return g;
 }
 
 // --- model: chunky low-poly hunter in a red-orange parka ---

@@ -15,8 +15,9 @@ export async function init(game) {
   const T = game.traffic = { parked: [], movers: [], heli: null };
 
   // --- abandoned / parked vehicles on the verge ---
-  const kinds = ['wreck_sedan', 'sedan', 'van', 'truck', 'wreck_sedan', 'ambulance', 'suv', 'wreck_sedan', 'delivery', 'firetruck', 'wreck_sedan'];
+  const kinds = ['wreck_sedan', null, null, null, 'wreck_sedan', null, null, 'wreck_sedan', null, null, 'wreck_sedan']   // the usable ones: garage.js;
   kinds.forEach((kind, k) => {
+    if (!kind) return;
     const i = Math.floor((k + 0.5) / kinds.length * N + 7) % N;
     const q = pts[i], qn = pts[(i + 2) % N];
     const t = _t.set(qn.x - q.x, 0, qn.z - q.z).normalize();
@@ -35,7 +36,6 @@ export async function init(game) {
       w.addCollider({ x: cx, z: cz, y: car.position.y, r: big ? 1.8 : 1.6 });
     }
     T.parked.push(car);
-    if (kind === 'firetruck') (w.pois ||= []).push({ x, z, label: 'itfaiye aracı' });
   });
 
   // --- two vehicles driving the loop (opposite directions, right-hand lane) ---
@@ -85,6 +85,9 @@ export function update(game, dt) {
     m.s += m.dir * m.cur * dt / 2;      // road samples are ~2 m apart
     m.s = ((m.s % N) + N) % N;
     const car = m.car;
+    // out of sight only its place on the road is kept, the rest is not worth computing
+    car.visible = Math.hypot(from.x - x, from.z - z) < 340;
+    if (!car.visible) { car.position.set(x, 0, z); m.near = false; continue; }
     car.position.set(x, w.heightAt(x, z), z);
     const yaw = Math.atan2(-_t.x, -_t.z);
     let dy = yaw - car.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));

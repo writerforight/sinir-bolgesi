@@ -58,3 +58,12 @@ Güncel modül sırası: `world → landmarks → weather → vehicle → player
 - `enginedsp.js` (saf ses hesabı) → `engineworklet.js` → `enginesound.js`; `audio.js` osilatörleri yalnızca AudioWorklet yoksa çalar.
 - `cabin.js`: `player.cockpit`, `game.cabin`; kabin aracın gövdesine değil sahneye bağlıdır (gövde GLB yüklenince temizleniyor). Aracın modeli değişirse kabin ölçüleri de (WS, EYE) güncellenmeli.
 - Modül sırası: `vehicle → drivetrain → … → survival → cabin → camera → … → audio → enginesound`.
+
+## Dünya simülasyonu, sürüler, araç parkı, silah (2026-12-23, Claude)
+- **Katmanlar** (`sim/core.js`, saf JS): `SimWorld` her varlığı NEAR (tam yapay zekâ, çarpışma), FAR (ucuz adım, görünür) ya da ASLEEP (hiç hesaplanmaz) tutar. Uyanan varlık `advance(dt)` ile tek seferde bugüne taşınır. Bu atlama yaklaşık değil: gezinme Ornstein–Uhlenbeck, çoğalma/geliş üstel süreç; ikisi de yarı grup, yani `advance(a)` + `advance(b)` ile `advance(a+b)` aynı dağılımı verir. Katman sınırında 1,25 kat pay var (titreme yok), `urgent` varlık hep NEAR.
+- **Yeni varlık türü eklemek:** `SimEntity`'den türet (`advance, tickFar, tickNear, onTier, save, load`), `game.sim.add(e)`. Maliyet dünyanın değil çevrenin büyüklüğüne bağlı.
+- `sim/horde.js` sürü davranışı (sakin/meraklı/av), `hordes.js` oyuna bağlar. Sürü üyesi = `zombies.js` zombisi, aynı can/saldırı/ses. Gövdeleri `crowd.js` toplu çizer; `z.g` sahnede değil.
+- `carspecs.js` araçların tek veri tablosu (kütle, boyut, tekerlek, motor, ses, kabin). **Yeni araç = tabloya bir satır.** `carbody.js` model, `garage.js` + `sim/carslot.js` park yerleri. `game.vehicle` hep aynı nesne; `configure(kind)` başka araca çevirir, `v.spec/half/mass/gap(p)` kullan, sabit ölçü yazma.
+- **Birinci şahıs silah** `viewmodel.js` + `viewpose.js`: ayrı sahne, sabit 50° mercek; nişan pozu gez–arpacık noktalarından hesaplanır, elle ayar yok. **Üçüncü şahıs** `posefix.js`: kemik düzeltmesi yalnız `PoseLayer.begin()` sonrası yapılır; kemiğe her karede çarpmak gövdeyi döndürür.
+- `zombievoice.js` ses üretici → `voiceworker.js` (ayrı iş parçacığı) → `zombieaudio.js` (yön, uzaklık, en çok 9 ses).
+- **Testler:** `node tools/test.mjs [süzgeç]` (sunucu açık olmalı). Bu alanlara dokunan değişiklikten sonra çalıştır.

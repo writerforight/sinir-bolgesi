@@ -30,11 +30,16 @@ export function update(game, dt) {
 }
 
 function save(game) {
+  try { localStorage.setItem(KEY, JSON.stringify(snapshot(game))); } catch { /* storage full or blocked */ }
+}
+
+export function snapshot(game) {
   const v = game.vehicle, b = v.body;
-  const d = {
+  return {
     t: game.time,
-    vehicle: { p: b.position.toArray(), q: b.quaternion.toArray() },
+    vehicle: { kind: v.kind, tint: v.tint, p: b.position.toArray(), q: b.quaternion.toArray() },
     survival: game.survival && { fuel: game.survival.fuel, health: game.survival.health, warmth: game.survival.warmth, cans: game.survival.cans.map(c => c.taken ? 1 : 0) },
+    world: game.sim?.save(),
     inventory: game.inventory,
     player: game.player && { health: game.player.health, ammo: game.player.ammo, reserve: game.player.reserve },
     objective: game.objective?.phase,
@@ -42,12 +47,13 @@ function save(game) {
     objectiveMeatAtStart: game.objective?.meatAtStart,
     objectiveFuelAtStart: game.objective?.fuelAtStart,
   };
-  try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* storage full or blocked */ }
 }
 
-function restore(game, d) {
+export function restore(game, d) {
   const v = game.vehicle, b = v.body;
+  if (d.world && game.sim) { game.garage?.load(d.world); game.sim.load(d.world); }
   if (d.vehicle) {
+    if (d.vehicle.kind && d.vehicle.kind !== v.kind) v.configure(d.vehicle.kind, d.vehicle.tint);
     b.position.fromArray(d.vehicle.p);
     b.quaternion.fromArray(d.vehicle.q);
     v.reset();                                   // upright, on the ground, keeping the heading

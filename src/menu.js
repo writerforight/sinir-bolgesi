@@ -5,7 +5,7 @@ import { STYLES, ANIMS } from './postfx.js';
 const KEY = 'sinir-bolgesi-settings';
 const TABS = [['devam', 'Devam'], ['gorunum', 'Görünüm'], ['ses', 'Ses'], ['oynanis', 'Oynanış'], ['kontroller', 'Kontroller'], ['kayit', 'Kayıt']];
 const CONTROLS = [
-  ['W A S D', 'sür / yürü'], ['Shift', 'koş'], ['Boşluk', 'el freni'], ['T', 'kontak: basılı tut = marş, çalışırken = kapat'], ['L / H', 'farlar / korna'], ['F', 'araçtan in / bin'],
+  ['W A S D', 'sür / yürü'], ['Shift', 'koş'], ['Boşluk', 'el freni'], ['T', 'kontak: basılı tut = marş, çalışırken = kapat'], ['L / H', 'farlar / korna'], ['F', 'araçtan in / yakındaki araca bin'],
   ['Fare', 'bak (tıkla: fareyi kilitle)'], ['Sol tık', 'ateş / balta savur'], ['Sağ tık', 'nişan · tüfekte dürbün, diğerlerinde gez-arpacık'],
   ['1–5, tekerlek', 'silah değiştir'], ['R', 'şarjör / aracı düzelt'], ['E', 'al, topla, kurtar, takas, pişir, sefer'],
   ['G', 'yoldaşa emir'], ['V', 'birinci / üçüncü şahıs · araçta: içeriden / dışarıdan'], ['Tab', 'harita'], ['K', 'görünüm paneli'], ['M', 'müzik aç/kapat'], ['P / Esc', 'bu menü'],
